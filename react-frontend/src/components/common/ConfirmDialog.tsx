@@ -44,6 +44,16 @@ export interface ConfirmDialogProps {
   icon?: ReactNode;
 }
 
+/*
+ * Web v1 values that differ from the ShadCN primitives. The theme has no
+ * shadow token, so the artboard's shadow is written out.
+ */
+const CONTENT_CLASS =
+  'gap-5 rounded-xl shadow-[0_10px_30px_rgba(17,24,39,0.10),0_2px_6px_rgba(17,24,39,0.06)] sm:max-w-[480px]';
+const TITLE_CLASS = 'leading-[1.35]';
+const DESCRIPTION_CLASS = 'text-foreground-secondary leading-[1.55]';
+const BUTTON_CLASS = 'px-3.5 leading-none shadow-none';
+
 /** One confirmation for every destructive or far-reaching action. */
 export function ConfirmDialog({
   open,
@@ -92,13 +102,13 @@ export function ConfirmDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
-      <AlertDialogContent className="rounded-xl sm:max-w-[480px]">
+      <AlertDialogContent className={CONTENT_CLASS}>
         {icon ? (
           <div className="flex gap-4">
             <span
               aria-hidden="true"
               className={cn(
-                'flex size-10 shrink-0 items-center justify-center rounded-full [&_svg]:size-5',
+                'flex size-10 shrink-0 items-center justify-center rounded-full [&_svg]:size-5 [&_svg]:stroke-[1.75]',
                 destructive
                   ? 'bg-status-danger text-status-danger-foreground'
                   : 'bg-muted text-foreground'
@@ -107,16 +117,18 @@ export function ConfirmDialog({
               {icon}
             </span>
             <AlertDialogHeader className="min-w-0 text-left">
-              <AlertDialogTitle>{title}</AlertDialogTitle>
-              <AlertDialogDescription className="text-foreground-secondary">
+              <AlertDialogTitle className={TITLE_CLASS}>
+                {title}
+              </AlertDialogTitle>
+              <AlertDialogDescription className={DESCRIPTION_CLASS}>
                 {description}
               </AlertDialogDescription>
             </AlertDialogHeader>
           </div>
         ) : (
           <AlertDialogHeader>
-            <AlertDialogTitle>{title}</AlertDialogTitle>
-            <AlertDialogDescription className="text-foreground-secondary">
+            <AlertDialogTitle className={TITLE_CLASS}>{title}</AlertDialogTitle>
+            <AlertDialogDescription className={DESCRIPTION_CLASS}>
               {description}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -144,12 +156,16 @@ export function ConfirmDialog({
           </form>
         ) : null}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>
+          <AlertDialogCancel className={BUTTON_CLASS} disabled={pending}>
             {cancelLabel}
           </AlertDialogCancel>
           <Button
             type="button"
             variant={destructive ? 'destructive' : 'default'}
+            className={cn(
+              BUTTON_CLASS,
+              destructive && 'border-destructive border'
+            )}
             disabled={!matches || pending}
             aria-busy={pending || undefined}
             onClick={() => void handleConfirm()}
