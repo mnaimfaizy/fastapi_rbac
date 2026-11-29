@@ -35,7 +35,7 @@ export function PasswordChecklist({ value }: { value: string }) {
       aria-label="Password rules"
       className="border-border bg-sidebar grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border px-3.5 py-3"
     >
-      {PASSWORD_RULES.map((rule) => {
+      {PASSWORD_RULES.map((rule, index) => {
         const met = touched && rule.test(value);
         const label = CHECKLIST_LABELS[rule.id] ?? rule.label;
         return (
@@ -43,9 +43,10 @@ export function PasswordChecklist({ value }: { value: string }) {
             key={rule.id}
             className={cn(
               'flex items-center gap-2 text-[13px] leading-4 last:col-span-2',
-              // Shares a row with the special-character rule, which wraps
-              // because it lists every character. Do not stretch with it.
-              rule.id === 'digit' && 'self-start',
+              // The special-character rule wraps because it lists every
+              // character. Whichever rule shares its row in the two-column
+              // grid (index ^ 1) must not stretch with it.
+              PASSWORD_RULES[index ^ 1]?.id === 'special' && 'self-start',
               met
                 ? 'text-status-success-foreground'
                 : 'text-foreground-secondary'
