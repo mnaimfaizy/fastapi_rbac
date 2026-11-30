@@ -240,8 +240,13 @@ const UserDetailContent = () => {
       const unlocked = await userService.unlockUser(user.id);
       // The answer is the updated record, the same as an update's, so it goes
       // into the store the same way and the page redraws without a reload.
+      // Merged, because it leaves out what only the user reads send, such as
+      // last_login_at.
       dispatch(
-        updateUser.fulfilled(unlocked, '', { userId: user.id, userData: {} })
+        updateUser.fulfilled({ ...user, ...unlocked }, '', {
+          userId: user.id,
+          userData: {},
+        })
       );
       toast.success('Account unlocked');
     } catch (failure: unknown) {
