@@ -228,7 +228,7 @@ const UserDetailContent = () => {
   const showUnlock =
     user.is_locked &&
     canUpdate &&
-    !isAboveViewer(user, allRoles, {
+    !isAboveViewer(user, {
       id: viewerId,
       isSuperuser: viewerIsSuperuser,
       hasPermission,

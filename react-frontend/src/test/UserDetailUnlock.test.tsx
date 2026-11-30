@@ -10,13 +10,13 @@ import { roleService } from '../services/role.service';
 import roleGroupService from '../services/roleGroup.service';
 import type { User } from '../models/user';
 import {
-  ADMIN_ROLE,
+  ADMIN_PERMISSIONS,
+  MANAGER_PERMISSIONS,
   MARCUS,
   ROLE_CATALOG,
   ROLE_GROUPS_RESPONSE,
-  USER_ROLE,
+  USER_PERMISSIONS,
   at,
-  held,
   viewerState,
   type ViewerKind,
 } from './user-pages-test-utils';
@@ -43,14 +43,20 @@ const mockUserService = vi.mocked(userService);
 const mockRoleService = vi.mocked(roleService);
 const mockRoleGroupService = vi.mocked(roleGroupService);
 
+/** Marcus holds the Manager role, so the user read lists its permissions. */
+const LOCKED: User = { ...MARCUS, permissions: MANAGER_PERMISSIONS };
+
 const UNLOCKED: User = {
-  ...MARCUS,
+  ...LOCKED,
   is_locked: false,
   locked_until: null,
   number_of_failed_attempts: 0,
 };
 
-async function renderDetail(target: User, viewer: ViewerKind) {
+async function renderDetail(
+  target: User,
+  viewer: ViewerKind | ReturnType<typeof viewerState>
+) {
   mockUserService.getUserById.mockResolvedValue(target);
   renderWithProviders(
     at(
@@ -62,7 +68,9 @@ async function renderDetail(target: User, viewer: ViewerKind) {
         />
       </Routes>
     ),
-    { preloadedState: viewerState(viewer) }
+    {
+      preloadedState: typeof viewer === 'string' ? viewerState(viewer) : viewer,
+    }
   );
   await screen.findByRole('heading', {
     level: 1,
@@ -106,7 +114,7 @@ describe('Unlock account on user detail', () => {
     'as %s',
     (viewer) => {
       it('offers Unlock account on a locked user’s status card and says it resets the counter', async () => {
-        await renderDetail(MARCUS, viewer);
+        await renderDetail(LOCKED, viewer);
 
         const status = statusCard();
         expect(
@@ -131,42 +139,61 @@ describe('Unlock account on user detail', () => {
   );
 
   it('hides the button from a plain user, who lacks user.update', async () => {
-    await renderDetail(MARCUS, 'user');
+    await renderDetail(LOCKED, 'user');
 
     expect(unlockButton()).not.toBeInTheDocument();
   });
 
   describe('when the locked user is above the viewer', () => {
+    const ADMIN_TARGET: User = { ...LOCKED, permissions: ADMIN_PERMISSIONS };
+
     it('hides the button on a superuser from a viewer who isn’t one', async () => {
-      await renderDetail({ ...MARCUS, is_superuser: true }, 'admin');
+      await renderDetail({ ...LOCKED, is_superuser: true }, 'admin');
 
       expect(unlockButton()).not.toBeInTheDocument();
     });
 
     it('lets a superuser unlock a superuser', async () => {
-      await renderDetail({ ...MARCUS, is_superuser: true }, 'superuser');
+      await renderDetail({ ...LOCKED, is_superuser: true }, 'superuser');
 
       expect(unlockButton()).toBeInTheDocument();
     });
 
-    it('hides the button from a manager on a user who holds the Admin role', async () => {
-      await renderDetail({ ...MARCUS, roles: [held(ADMIN_ROLE)] }, 'manager');
+    it('hides the button from a manager on a user with a permission they lack', async () => {
+      await renderDetail(ADMIN_TARGET, 'manager');
 
-      await waitFor(() => expect(unlockButton()).not.toBeInTheDocument());
+      expect(unlockButton()).not.toBeInTheDocument();
+    });
+
+    it('hides it without role.read too, so without the roles catalog', async () => {
+      const state = viewerState('manager');
+      await renderDetail(ADMIN_TARGET, {
+        auth: {
+          ...state.auth,
+          user: {
+            ...state.auth.user,
+            permissions: ['user.read', 'user.update'],
+          },
+        },
+      });
+
+      expect(unlockButton()).not.toBeInTheDocument();
+      expect(mockRoleService.getAllRoles).not.toHaveBeenCalled();
     });
 
     it('offers it to a manager on a user within their permissions', async () => {
-      await renderDetail({ ...MARCUS, roles: [held(USER_ROLE)] }, 'manager');
+      await renderDetail(
+        { ...LOCKED, permissions: USER_PERMISSIONS },
+        'manager'
+      );
 
-      // Once the catalog has loaded, so the ceiling has been judged.
-      await screen.findByText('StandardUser · grants 5 permissions');
       expect(unlockButton()).toBeInTheDocument();
     });
   });
 
   it('updates the card as soon as the account is unlocked, without a reload', async () => {
     mockUserService.unlockUser.mockResolvedValue(UNLOCKED);
-    await renderDetail(MARCUS, 'admin');
+    await renderDetail(LOCKED, 'admin');
     expect(failedAttempts()).toHaveTextContent('5');
 
     await user.click(screen.getByRole('button', { name: 'Unlock account' }));
@@ -184,7 +211,7 @@ describe('Unlock account on user detail', () => {
     mockUserService.unlockUser.mockRejectedValue(
       new Error('Only a superuser can change or remove a superuser.')
     );
-    await renderDetail(MARCUS, 'admin');
+    await renderDetail(LOCKED, 'admin');
 
     await user.click(screen.getByRole('button', { name: 'Unlock account' }));
 
@@ -205,7 +232,7 @@ describe('Unlock account on user detail', () => {
 
   it('disables the button while the unlock is in flight', async () => {
     mockUserService.unlockUser.mockReturnValue(new Promise<User>(() => {}));
-    await renderDetail(MARCUS, 'admin');
+    await renderDetail(LOCKED, 'admin');
 
     await user.click(screen.getByRole('button', { name: 'Unlock account' }));
 
