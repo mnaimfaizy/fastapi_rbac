@@ -1,17 +1,27 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { ArrowLeft, CircleAlert, Info, Lock, Mail, Pencil } from 'lucide-react';
+import {
+  ArrowLeft,
+  CircleAlert,
+  Info,
+  Lock,
+  LockOpen,
+  Mail,
+  Pencil,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { AppDispatch, RootState } from '../../store';
 import {
   clearUserErrors,
   deleteUser,
   fetchUserById,
+  updateUser,
 } from '../../store/slices/userSlice';
 import { fetchAllRoles } from '../../store/slices/roleSlice';
 import { fetchRoleGroups } from '../../store/slices/roleGroupSlice';
 import AuthService from '@/services/auth.service';
+import userService from '@/services/user.service';
 import { usePermissions } from '@/hooks/usePermissions';
 import { usePageCrumb } from '@/components/layout/pageCrumb';
 import { Button } from '@/components/ui/button';
@@ -34,6 +44,7 @@ import {
   formatUtcDateTime,
   groupNameMap,
   heldRoleSummaries,
+  isAboveViewer,
   roleGrantLine,
 } from './user-detail-model';
 
@@ -66,7 +77,7 @@ function Panel({
             </p>
           ) : null}
         </div>
-        {action ? <div className="shrink-0">{action}</div> : null}
+        {action ? <div className="min-w-0">{action}</div> : null}
       </div>
       {children}
     </section>
@@ -101,6 +112,9 @@ const UserDetailContent = () => {
     (state: RootState) => state.user
   );
   const viewerId = useSelector((state: RootState) => state.auth.user?.id);
+  const viewerIsSuperuser = useSelector(
+    (state: RootState) => state.auth.user?.is_superuser === true
+  );
   const allRoles = useSelector((state: RootState) => state.role.allRoles);
   const roleGroups = useSelector(
     (state: RootState) => state.roleGroup.roleGroups
@@ -109,6 +123,7 @@ const UserDetailContent = () => {
   // The dialog's copy stays while it animates closed.
   const [deleteCopy, setDeleteCopy] = useState<DeleteCopy>(NO_DELETE_COPY);
   const [resending, setResending] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
 
   const canUpdate = hasPermission('user.update');
   const canDelete = hasPermission('user.delete');
@@ -210,6 +225,36 @@ const UserDetailContent = () => {
     }
   };
 
+  const showUnlock =
+    user.is_locked &&
+    canUpdate &&
+    !isAboveViewer(user, allRoles, {
+      id: viewerId,
+      isSuperuser: viewerIsSuperuser,
+      hasPermission,
+    });
+
+  const unlock = async () => {
+    setUnlocking(true);
+    try {
+      const unlocked = await userService.unlockUser(user.id);
+      // The answer is the updated record, the same as an update's, so it goes
+      // into the store the same way and the page redraws without a reload.
+      dispatch(
+        updateUser.fulfilled(unlocked, '', { userId: user.id, userData: {} })
+      );
+      toast.success('Account unlocked');
+    } catch (failure: unknown) {
+      toast.error(
+        failure instanceof Error && failure.message
+          ? failure.message
+          : 'Failed to unlock account.'
+      );
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
   const menuActions: RowAction[] = showDelete
     ? [{ label: 'Delete user', destructive: true, onSelect: openDelete }]
     : [];
@@ -304,17 +349,33 @@ const UserDetailContent = () => {
           <Panel
             title="Account status"
             action={
-              !user.verified ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void resend()}
-                  disabled={resending}
-                  aria-busy={resending || undefined}
-                >
-                  <Mail aria-hidden="true" />
-                  Resend verification email
-                </Button>
+              showUnlock || !user.verified ? (
+                <div className="flex flex-wrap justify-end gap-2">
+                  {showUnlock ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void unlock()}
+                      disabled={unlocking}
+                      aria-busy={unlocking || undefined}
+                    >
+                      <LockOpen aria-hidden="true" />
+                      Unlock account
+                    </Button>
+                  ) : null}
+                  {!user.verified ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void resend()}
+                      disabled={resending}
+                      aria-busy={resending || undefined}
+                    >
+                      <Mail aria-hidden="true" />
+                      Resend verification email
+                    </Button>
+                  ) : null}
+                </div>
               ) : undefined
             }
           >
@@ -330,7 +391,8 @@ const UserDetailContent = () => {
                   </p>
                   <p>
                     After {failed} failed sign-in{' '}
-                    {failed === 1 ? 'attempt' : 'attempts'}.
+                    {failed === 1 ? 'attempt' : 'attempts'}. Unlocking resets
+                    the counter.
                   </p>
                 </div>
               </div>

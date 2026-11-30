@@ -53,6 +53,34 @@ export function roleGrantLine(summary: HeldRoleSummary): string | null {
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+/**
+ * Whether the API's user-target ceiling would refuse this viewer a change to
+ * `user`: anyone but a superuser may not change a superuser, or a user with a
+ * permission they lack (`role_grants.ensure_can_manage_user`). Their own
+ * record is not judged. A held role missing from `catalog` (no role.read, or
+ * not loaded yet) can't be judged here, so the API decides.
+ */
+export function isAboveViewer(
+  user: User,
+  catalog: Role[],
+  viewer: {
+    id: string | undefined;
+    isSuperuser: boolean;
+    hasPermission: (code: string) => boolean;
+  }
+): boolean {
+  if (viewer.isSuperuser || user.id === viewer.id) return false;
+  if (user.is_superuser) return true;
+  const held = new Set((user.roles ?? []).map((role) => role.id));
+  return catalog.some(
+    (role) =>
+      held.has(role.id) &&
+      (role.permissions ?? []).some(
+        (permission) => !viewer.hasPermission(permission.name)
+      )
+  );
+}
+
 interface NamedGroup {
   id: string;
   name: string;

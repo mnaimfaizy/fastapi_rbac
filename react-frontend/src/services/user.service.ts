@@ -116,6 +116,25 @@ class UserService {
   }
 
   /**
+   * Unlock a locked account, clearing its failed sign-in counter. Returns
+   * the user as the API now holds them.
+   */
+  async unlockUser(userId: string): Promise<User> {
+    try {
+      const response = await api.post<ApiResponse<User>>(
+        `${BASE_URL}/${userId}/unlock`
+      );
+      return response.data.data;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } catch (error: any) {
+      const apiError = error.response?.data as ApiError;
+      throw new Error(
+        apiError?.detail || apiError?.message || 'Failed to unlock account.'
+      );
+    }
+  }
+
+  /**
    * Delete a user
    */
   async deleteUser(userId: string): Promise<void> {

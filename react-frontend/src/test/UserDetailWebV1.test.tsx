@@ -129,7 +129,9 @@ describe('User detail (Web v1)', () => {
         within(status).getByText('Locked until 15 Nov 2026, 14:32 UTC')
       ).toBeInTheDocument();
       expect(
-        within(status).getByText('After 5 failed sign-in attempts.')
+        within(status).getByText(
+          'After 5 failed sign-in attempts. Unlocking resets the counter.'
+        )
       ).toBeInTheDocument();
       expect(fact(status, 'Failed sign-in attempts')).toHaveTextContent('5');
       expect(fact(status, 'Email')).toHaveTextContent('Verified');
@@ -137,10 +139,9 @@ describe('User detail (Web v1)', () => {
       expect(fact(status, 'Superuser')).toHaveTextContent('No');
       // The Locked badge sits beside the name.
       expect(screen.getAllByText('Locked').length).toBeGreaterThan(0);
-      // No unlock: the API has no way to unlock an account.
       expect(
-        screen.queryByRole('button', { name: /unlock/i })
-      ).not.toBeInTheDocument();
+        within(status).getByRole('button', { name: 'Unlock account' })
+      ).toBeInTheDocument();
       // A verified user gets no resend.
       expect(
         screen.queryByRole('button', { name: 'Resend verification email' })
