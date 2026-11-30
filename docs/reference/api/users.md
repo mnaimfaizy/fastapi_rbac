@@ -60,6 +60,8 @@ Authorization: Bearer <access_token>
 }
 ```
 
+These items have no `last_login_at`. Only [`GET /api/v1/users/list`](#get-apiv1userslist) and [`GET /api/v1/users/{user_id}`](#get-apiv1usersuser_id) return it.
+
 **Permissions:** `user.read` (admin/manager)
 
 ---
@@ -82,7 +84,26 @@ Authorization: Bearer <access_token>
   - `disabled`: the user is not active.
 
 **Response:**
-_Same as above._
+Same shape as [`GET /api/v1/users`](#get-apiv1users), and each item also has [`last_login_at`](#last-sign-in-time):
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "id": "uuid",
+        "email": "user@example.com",
+        "last_login_at": "2023-01-02T09:30:00Z",
+        ...
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "size": 20,
+    "pages": 1
+  }
+}
+```
 
 **Permissions:** `users.read` (admin/manager)
 
@@ -99,7 +120,7 @@ Authorization: Bearer <access_token>
 ```
 
 **Response:**
-_Same as above, but ordered by `created_at`._
+Same shape as [`GET /api/v1/users`](#get-apiv1users), ordered by `created_at`. Items have no `last_login_at`.
 
 **Permissions:** `users.read` (admin/manager)
 
@@ -164,12 +185,20 @@ Authorization: Bearer <access_token>
     "roles": [ ... ],
     "permissions": [ ... ],
     "created_at": "2023-01-01T00:00:00Z",
-    "updated_at": "2023-01-01T00:00:00Z"
+    "updated_at": "2023-01-01T00:00:00Z",
+    "last_login_at": "2023-01-02T09:30:00Z"
   }
 }
 ```
 
 **Permissions:** `users.read` (admin/manager)
+
+#### Last sign-in time
+
+`last_login_at` is returned by this endpoint and by each item of [`GET /api/v1/users/list`](#get-apiv1userslist). No other users endpoint returns it.
+
+- It is the time of the user's newest `successful_login` or `oauth2_successful_login` audit event. A failed login does not count.
+- It is a timezone-aware UTC time, or `null` for a user with no such event (never signed in).
 
 ---
 
