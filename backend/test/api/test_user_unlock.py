@@ -99,6 +99,22 @@ async def test_unlock_clears_the_lock_and_the_user_can_sign_in_at_once(
     assert signed_in.status_code == 200, signed_in.text
 
 
+async def test_unlocking_returns_the_users_roles_and_permissions(
+    client: AsyncClient, user_factory: Any, role_factory: Any, permission_factory: Any
+) -> None:
+    headers = await caller_headers(client, user_factory, role_factory, permission_factory)
+    lower = await make_role(role_factory, permission_factory, ("user.read",))
+    role_name = lower.name
+    target = await make_locked(user_factory, [lower])
+
+    response = await unlock(client, headers, target.id)
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert [role["name"] for role in data["roles"]] == [role_name]
+    assert data["permissions"] == ["user.read"]
+
+
 async def test_a_lock_whose_window_has_passed_is_cleared_too(
     client: AsyncClient, user_factory: Any, role_factory: Any, permission_factory: Any
 ) -> None:
