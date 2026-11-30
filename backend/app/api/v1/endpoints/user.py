@@ -453,6 +453,32 @@ async def assign_roles_to_user(
     return JSONResponse(content={"message": "Roles assigned successfully"})
 
 
+@router.post("/{user_id}/unlock")
+async def unlock_user(
+    user_id: UUID,
+    db_session: AsyncSession = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user(required_permissions=["user.update"])),
+) -> IPostResponseBase[IUserRead]:
+    """
+    Unlocks a user's account: clears the lock, its window and the failed
+    sign-in counter, so the user can sign in at once.
+
+    Required roles:
+    - admin
+    - manager
+
+    A user who is not locked is returned unchanged, failed attempts included.
+    A caller who isn't a superuser cannot unlock a user above them: see the
+    user-target ceiling in ``role_grants``.
+    """
+    user = await role_grants.load_user(user_id, db_session=db_session)
+    role_grants.ensure_can_manage_user(actor=current_user, target=user)
+    if not user.is_locked:
+        return create_response(data=serialize_user(user), message="User account is not locked")
+    unlocked_user = await crud.user.unlock_account(user=user, db_session=db_session)
+    return create_response(data=serialize_user(unlocked_user), message="Account unlocked")
+
+
 @router.get("")
 @router.get("/")
 async def read_users(
