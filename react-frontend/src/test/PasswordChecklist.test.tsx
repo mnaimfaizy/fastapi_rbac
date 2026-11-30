@@ -7,6 +7,7 @@ import {
   PASSWORD_MIN_LENGTH,
   PASSWORD_RULES,
   PASSWORD_SPECIAL_CHARS,
+  type PasswordRule,
 } from '../lib/passwordPolicy';
 
 vi.mock('@/lib/passwordPolicy', async () => {
@@ -43,6 +44,36 @@ describe('PasswordChecklist', () => {
     );
     expect(rules).toHaveTextContent(PASSWORD_SPECIAL_CHARS);
     expect(PASSWORD_RULES.map((rule) => rule.id)).toContain('special');
+  });
+
+  it('top-aligns whichever rule shares a row with the special-character rule', () => {
+    const rules = PASSWORD_RULES as PasswordRule[];
+    const original = [...rules];
+    const byId = (id: string) => original.find((rule) => rule.id === id)!;
+    const topAligned = (ids: string[]) => {
+      rules.splice(0, rules.length, ...ids.map(byId));
+      const { unmount } = render(<PasswordChecklist value="" />);
+      const result = screen
+        .getAllByRole('listitem')
+        .flatMap((item, index) =>
+          item.classList.contains('self-start') ? [ids[index]] : []
+        );
+      unmount();
+      return result;
+    };
+
+    try {
+      // Special in the right column: the rule before it shares the row.
+      expect(topAligned(['digit', 'length', 'uppercase', 'special'])).toEqual([
+        'uppercase',
+      ]);
+      // Special in the left column: the rule after it shares the row.
+      expect(topAligned(['digit', 'length', 'special', 'uppercase'])).toEqual([
+        'uppercase',
+      ]);
+    } finally {
+      rules.splice(0, rules.length, ...original);
+    }
   });
 
   it('falls back to the policy label when the artboard has no wording for a rule', () => {
