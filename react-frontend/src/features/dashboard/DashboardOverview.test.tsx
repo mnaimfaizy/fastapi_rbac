@@ -372,6 +372,13 @@ describe('DashboardOverview', () => {
       'href',
       '/dashboard/users?status=Expiring'
     );
+    // As the home-admin artboard draws both linked cards: a large figure and
+    // an arrow after the link, which stays out of the link's name.
+    expect(
+      expiring.getByRole('link', { name: 'View users' }).querySelector('svg')
+    ).toHaveAttribute('aria-hidden', 'true');
+    expect(expiring.getByText('5')).toHaveClass('text-[30px]');
+    expect(card('Locked accounts').getByText('2')).toHaveClass('text-[30px]');
 
     const distribution = card('Role distribution');
     expect(distribution.getByText('Admin')).toBeInTheDocument();

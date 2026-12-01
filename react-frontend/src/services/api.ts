@@ -88,6 +88,18 @@ const api = axios.create({
   withCredentials: true, // Essential for CSRF cookies to be sent
 });
 
+/** The CSRF token fetch in flight, shared by every request waiting on it. */
+let csrfInFlight: Promise<string> | null = null;
+
+// Each fetch resets the CSRF cookie, so parallel fetches leave all but one
+// request sending a token that no longer matches it (#337).
+const sharedCsrfToken = (): Promise<string> => {
+  csrfInFlight ??= csrfService.getOrFetchCsrfToken().finally(() => {
+    csrfInFlight = null;
+  });
+  return csrfInFlight;
+};
+
 // Request interceptor
 api.interceptors.request.use(
   async (config) => {
@@ -103,7 +115,7 @@ api.interceptors.request.use(
       )
     ) {
       try {
-        const csrfToken = await csrfService.getOrFetchCsrfToken();
+        const csrfToken = await sharedCsrfToken();
         config.headers['X-CSRF-Token'] = csrfToken;
       } catch (error) {
         console.error('Failed to get CSRF token:', error);
@@ -272,7 +284,7 @@ api.interceptors.response.use(
         csrfService.clearCsrfToken();
 
         try {
-          const newCSRFToken = await csrfService.getCsrfToken();
+          const newCSRFToken = await sharedCsrfToken();
           if (originalRequest?.headers) {
             originalRequest.headers['X-CSRF-Token'] = newCSRFToken;
             return api(originalRequest);

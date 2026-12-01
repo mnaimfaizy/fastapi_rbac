@@ -156,8 +156,8 @@ const ChangePasswordRequiredPage = () => {
       </Button>
       <Button
         type="button"
-        variant="outline"
-        className="h-10 w-full"
+        variant="ghost"
+        className="text-foreground-secondary h-10 w-full font-medium"
         onClick={handleLogout}
       >
         Sign out

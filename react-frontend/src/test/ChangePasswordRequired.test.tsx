@@ -295,7 +295,10 @@ describe('Temporary password', () => {
     const user = userEvent.setup();
     renderAt('/change-password-required', flaggedUser);
 
-    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    const signOut = screen.getByRole('button', { name: 'Sign out' });
+    // A plain text button, as the artboard draws it, not an outlined one.
+    expect(signOut).not.toHaveClass('border');
+    await user.click(signOut);
 
     await waitFor(() => {
       expect(mockAuthService.logout).toHaveBeenCalledTimes(1);

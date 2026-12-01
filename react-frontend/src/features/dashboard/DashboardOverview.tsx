@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { differenceInSeconds, format, formatDistance } from 'date-fns';
 import {
   AlertCircle,
+  ArrowRight,
   Clock,
   Lock,
   ShieldCheck,
@@ -145,7 +146,9 @@ function MetricCard({
         </CardHeader>
         <CardContent>
           <div className="flex items-center gap-2.5">
-            <div className="text-2xl font-bold">{value.toLocaleString()}</div>
+            <div className="text-[30px] leading-none font-semibold tracking-[-0.02em]">
+              {value.toLocaleString()}
+            </div>
             {badge}
           </div>
           {description && (
@@ -153,9 +156,10 @@ function MetricCard({
           )}
           <Link
             to={link.to}
-            className="text-primary mt-2 inline-block text-[13px] font-medium underline-offset-4 hover:underline"
+            className="text-primary mt-2 inline-flex items-center gap-1 text-[13px] font-medium underline-offset-4 hover:underline"
           >
             {link.label}
+            <ArrowRight aria-hidden="true" className="size-3.5" />
           </Link>
         </CardContent>
       </Card>

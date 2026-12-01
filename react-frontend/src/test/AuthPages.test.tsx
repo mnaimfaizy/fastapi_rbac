@@ -123,6 +123,25 @@ describe('Web v1 auth pages', () => {
     ).toBeInTheDocument();
   });
 
+  it('draws the footer under the form and the shield pattern in the panel', () => {
+    const { container } = renderWithProviders(
+      <Routes>
+        <Route element={<AuthLayout />}>
+          <Route path="/login" element={<LoginPage />} />
+        </Route>
+      </Routes>,
+      { preloadedState: authFor(null) }
+    );
+
+    // The brand rows put the name in a span; the footer is its own block.
+    expect(
+      screen.getByText('FastAPI RBAC', { selector: 'div' })
+    ).toBeInTheDocument();
+    const pattern = container.querySelector('aside > svg');
+    expect(pattern).toHaveAttribute('aria-hidden', 'true');
+    expect(pattern?.querySelectorAll('path')).toHaveLength(42);
+  });
+
   it('shows the signed-out-everywhere notice from the query', () => {
     window.history.pushState(
       {},
