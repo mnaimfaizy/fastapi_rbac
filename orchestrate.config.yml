@@ -131,6 +131,15 @@ models:
   review: claude-sonnet-5-5-high # Review: Sonnet 5.5 High
   qa: claude-sonnet-5-5-high # no CI flow; same as build and review
 
+# Executors. Claude-model stages run in Claude Code CLI, not as Cursor
+# sub-agents. The Chief of Staff stays on Cursor. When starting a Claude Code
+# Executor, pass --model sonnet --effort high for build and
+# --model opus --effort medium for analysis. Review response is CI, not an
+# orchestrate role here.
+executors:
+  analysis: claude-code-cli
+  build: claude-code-cli
+
 records:
   upload: offer # close-out offers the upload; nothing uploads without a yes
   sink:
