@@ -57,7 +57,7 @@ Sets an HttpOnly `refresh_token` cookie (path `/api/v1/auth`). The refresh token
   }
   ```
 
-  It carries no count of attempts left and no lock duration. Failed attempts still count: `MAX_LOGIN_ATTEMPTS` wrong passwords lock the account for `ACCOUNT_LOCKOUT_MINUTES`, and a password reset lifts the lock.
+  It carries no count of attempts left and no lock duration. Failed attempts still count: `MAX_LOGIN_ATTEMPTS` wrong passwords lock the account for `ACCOUNT_LOCKOUT_MINUTES`, and a password reset lifts the lock, as does an administrator or manager with [`POST /users/{user_id}/unlock`](users.md#post-apiv1usersuser_idunlock).
 - 422 Unprocessable Entity, `"Email is not verified."`: the password is right and the email address is not verified
 - 403 Forbidden, `"Inactive user"`: the password is right and the account is disabled
 - 400 Bad Request: Input sanitization failed

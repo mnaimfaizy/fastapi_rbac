@@ -405,6 +405,30 @@ describe('UserService', () => {
     });
   });
 
+  describe('unlockUser', () => {
+    it('posts to the unlock route and returns the unlocked user', async () => {
+      const unlocked = { id: '123', is_locked: false };
+      (mockedApi.post as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+        { data: { data: unlocked } }
+      );
+
+      await expect(userService.unlockUser('123')).resolves.toEqual(unlocked);
+      expect(mockedApi.post).toHaveBeenCalledWith('/users/123/unlock');
+    });
+
+    it('reports the API’s refusal', async () => {
+      (mockedApi.post as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(
+        {
+          response: { data: { detail: 'User not found' } },
+        }
+      );
+
+      await expect(userService.unlockUser('123')).rejects.toThrow(
+        'User not found'
+      );
+    });
+  });
+
   describe('Error Handling', () => {
     it('preserves API error messages', async () => {
       const customError = new Error('Custom API error');

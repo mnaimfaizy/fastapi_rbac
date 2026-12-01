@@ -28,6 +28,7 @@ from app.schemas.user_schema import IUserCreate, IUserRead, IUserReadWithSignIn,
 from app.utils import password_policy, role_grants
 from app.utils.account_disable import disable_user, end_sessions_and_emailed_links, record_user_deleted
 from app.utils.account_email_dispatch import issue_verification
+from app.utils.background_tasks import log_security_event
 from app.utils.exceptions.user_exceptions import UserSelfDeleteException
 from app.utils.password_policy import InitialPasswordReason, PasswordChangeReason
 from app.utils.user_utils import last_sign_ins, serialize_user
@@ -463,6 +464,49 @@ async def assign_roles_to_user(
     await db_session.commit()
     await db_session.refresh(user, attribute_names=["roles"])
     return JSONResponse(content={"message": "Roles assigned successfully"})
+
+
+@router.post("/{user_id}/unlock")
+async def unlock_user(
+    user_id: UUID,
+    db_session: AsyncSession = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user(required_permissions=["user.update"])),
+) -> IPostResponseBase[IUserRead]:
+    """
+    Unlocks a user's account: clears the lock, its window and the failed
+    sign-in counter, so the user can sign in at once.
+
+    Required roles:
+    - admin
+    - manager
+
+    A user who is not locked is returned unchanged, failed attempts included.
+    Each real unlock writes one ``user_unlocked`` audit row with the caller as
+    the actor.
+
+    A caller who isn't a superuser cannot unlock a user above them: see the
+    user-target ceiling in ``role_grants``.
+    """
+    user = await role_grants.load_user(user_id, db_session=db_session)
+    role_grants.ensure_can_manage_user(actor=current_user, target=user)
+    if not user.is_locked:
+        return create_response(data=serialize_user(user), message="User account is not locked")
+    unlocked_user = await crud.user.unlock_account(user=user, db_session=db_session)
+    # Read before the audit write: if that write fails it rolls the session
+    # back, which expires the loaded user.
+    response_data = serialize_user(unlocked_user)
+    await log_security_event(
+        background_tasks=BackgroundTasks(),
+        event_type="user_unlocked",
+        user_id=current_user.id,
+        details={
+            "email": response_data["email"],
+            "subject_user_id": str(user_id),
+            "actor_id": str(current_user.id),
+        },
+        db_session=db_session,
+    )
+    return create_response(data=response_data, message="Account unlocked")
 
 
 @router.get("")

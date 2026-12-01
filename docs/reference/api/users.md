@@ -474,6 +474,45 @@ Authorization: Bearer <access_token>
 
 ---
 
+### POST /api/v1/users/{user_id}/unlock
+
+Unlock a locked account. It clears `is_locked`, `locked_until` and `number_of_failed_attempts`, so the user can sign in at once. There is no request body.
+
+Each real unlock writes one `user_unlocked` audit row whose actor is the caller, with the target in its details. A request for a user who is not locked writes none.
+
+**Request Headers:**
+
+```
+Authorization: Bearer <access_token>
+```
+
+**Response:**
+
+```json
+{
+  "data": {
+    "id": "uuid",
+    "is_locked": false,
+    "locked_until": null,
+    "number_of_failed_attempts": 0,
+    ...
+  },
+  "message": "Account unlocked"
+}
+```
+
+A user whose `is_locked` is false gets 200 with the message "User account is not locked", and nothing changes, the failed attempts counter included. A lock whose `locked_until` has passed but is still flagged is cleared like any other.
+
+**Permissions:** `user.update` (admin/manager), subject to the [target rule](#who-can-be-changed-or-removed).
+
+**Error Responses:**
+
+- 403 Forbidden: the caller lacks `user.update`, or the target is above the caller (see the [target rule](#who-can-be-changed-or-removed))
+- 404 Not Found: user not found
+- 422 Unprocessable Entity: invalid user id
+
+---
+
 ## Role-grant ceiling
 
 Holding `user.update` or `user.create` lets a caller edit users. It does not let them hand out more authority than they have. These rules apply wherever a user's roles or superuser flag are set: `POST /users`, `PUT /users/{user_id}`, `PUT /users/bulk-update` (through `role_id` and `is_superuser`), and `POST /users/{user_id}/roles`.
@@ -489,7 +528,7 @@ Each refusal is a 403 Forbidden with a `detail` naming the rule.
 
 ### Who can be changed or removed
 
-The rules above limit the authority a caller hands out. This rule limits whose record they can touch at all. It applies to `PUT /users/{user_id}`, `PUT /users/bulk-update`, `DELETE /users/{user_id}` and `POST /users/{user_id}/roles`, whatever the request changes: password, email, `is_active` or any other field, as well as roles.
+The rules above limit the authority a caller hands out. This rule limits whose record they can touch at all. It applies to `PUT /users/{user_id}`, `PUT /users/bulk-update`, `DELETE /users/{user_id}`, `POST /users/{user_id}/roles` and `POST /users/{user_id}/unlock`, whatever the request changes: password, email, `is_active` or any other field, as well as roles.
 
 - A superuser is not limited.
 - Anyone else cannot change or remove a superuser. The `detail` is "Only a superuser can change or remove a superuser."

@@ -53,6 +53,26 @@ export function roleGrantLine(summary: HeldRoleSummary): string | null {
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+/**
+ * Whether the API's user-target ceiling would refuse this viewer a change to
+ * `user`: anyone but a superuser may not change a superuser, or a user with a
+ * permission they lack (`role_grants.ensure_can_manage_user`). Their own
+ * record is not judged. `user.permissions` is what the user read lists for
+ * all their roles.
+ */
+export function isAboveViewer(
+  user: User,
+  viewer: {
+    id: string | undefined;
+    isSuperuser: boolean;
+    hasPermission: (code: string) => boolean;
+  }
+): boolean {
+  if (viewer.isSuperuser || user.id === viewer.id) return false;
+  if (user.is_superuser) return true;
+  return (user.permissions ?? []).some((code) => !viewer.hasPermission(code));
+}
+
 interface NamedGroup {
   id: string;
   name: string;
