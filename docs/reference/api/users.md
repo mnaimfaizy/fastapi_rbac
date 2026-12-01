@@ -463,6 +463,8 @@ Authorization: Bearer <access_token>
 
 Unlock a locked account. It clears `is_locked`, `locked_until` and `number_of_failed_attempts`, so the user can sign in at once. There is no request body.
 
+Each real unlock writes one `user_unlocked` audit row whose actor is the caller, with the target in its details. A request for a user who is not locked writes none.
+
 **Request Headers:**
 
 ```

@@ -129,7 +129,7 @@ except sessions.SessionRejected:
 
 - **Password Strength**: Integration with `zxcvbn` for strength validation
 - **Password History**: Prevents reuse of last 5 passwords
-- **Account Locking**: `MAX_LOGIN_ATTEMPTS` (5) failed attempts lock the account for `ACCOUNT_LOCKOUT_MINUTES` (24 hours); login failures get one uniform response ([ADR 0015](../adr/0015-uniform-login-failure.md))
+- **Account Locking**: `MAX_LOGIN_ATTEMPTS` (5) failed attempts lock the account for `ACCOUNT_LOCKOUT_MINUTES` (24 hours); a viewer with `user.update` (administrators and managers by default) can lift a lock early with [`POST /users/{user_id}/unlock`](api/users.md#post-apiv1usersuser_idunlock); login failures get one uniform response ([ADR 0015](../adr/0015-uniform-login-failure.md))
 - **Secure Hashing**: bcrypt with salt for password storage
 
 **Password Policy**:
@@ -162,7 +162,7 @@ a `password` key rather than applying one password to many accounts.
 **Logged Events**:
 
 - Authentication attempts (success/failure)
-- Account lockouts and unlocks
+- Account lockouts and unlocks: sign-in attempts refused on a locked account, and an administrator or manager unlocking one (`user_unlocked`, with them as the actor)
 - Password changes
 - Permission changes
 - Administrative actions
