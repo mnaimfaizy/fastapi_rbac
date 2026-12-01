@@ -25,6 +25,7 @@ Authorization: Bearer <access_token>
       "total_users": 100,
       "active_users": 80,
       "locked_users": 2,
+      "passwords_expiring_soon": 5,
       "total_roles": 5,
       "total_role_groups": 3,
       "total_permissions": 29,
@@ -49,13 +50,13 @@ Authorization: Bearer <access_token>
 
 **Which permission fills which field:**
 
-| Permission              | Fields                                                                             |
-| ----------------------- | ---------------------------------------------------------------------------------- |
-| `user.read`             | `stats.total_users`, `stats.active_users`, `stats.locked_users`, `recent_sign_ins` |
-| `role.read`             | `stats.total_roles`, `role_distribution`                                           |
-| `role_group.read`       | `stats.total_role_groups`                                                          |
-| `permission.read`       | `stats.total_permissions`                                                          |
-| `permission_group.read` | `stats.total_permission_groups`                                                    |
+| Permission              | Fields                                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `user.read`             | `stats.total_users`, `stats.active_users`, `stats.locked_users`, `stats.passwords_expiring_soon`, `recent_sign_ins` |
+| `role.read`             | `stats.total_roles`, `role_distribution`                                                                            |
+| `role_group.read`       | `stats.total_role_groups`                                                                                           |
+| `permission.read`       | `stats.total_permissions`                                                                                           |
+| `permission_group.read` | `stats.total_permission_groups`                                                                                     |
 
 A superuser is treated as holding all five.
 
@@ -72,6 +73,7 @@ A superuser is treated as holding all five.
       "total_users": null,
       "active_users": null,
       "locked_users": null,
+      "passwords_expiring_soon": null,
       "total_roles": null,
       "total_role_groups": null,
       "total_permissions": null,
@@ -85,6 +87,7 @@ A superuser is treated as holding all five.
 
 **Notes on the fields:**
 
+- `passwords_expiring_soon` counts users whose password expires within 14 days or has already expired, the same users [`GET /api/v1/users/list?status=expiring`](users.md#get-apiv1userslist) lists. It is `0` when password expiry is off. See [password expiry](users.md#password-expiry).
 - `role_distribution` counts a user once for each role they hold, so a user with several roles appears in each.
 - `recent_sign_ins` holds the 10 newest sign-ins, newest first. A sign-in is a successful password login (`successful_login`) or a successful OAuth2 login (`oauth2_successful_login`). `signed_in_at` is a UTC timestamp.
 - The earlier `active_sessions`, `recent_logins` (`last_active`) and `system_users_summary` fields no longer exist.

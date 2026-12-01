@@ -306,4 +306,54 @@ describe('Web v1 auth pages', () => {
       ).toBeInTheDocument();
     }
   );
+
+  it.each(['admin', 'manager', 'user'] as const)(
+    'tells a %s whose password expired to choose a new one',
+    async (role) => {
+      const user = userEvent.setup();
+      renderWithProviders(<ChangePasswordRequiredPage />, {
+        preloadedState: authFor({
+          ...roleUser(role),
+          password_expires_at: new Date(
+            Date.now() - 24 * 60 * 60 * 1000
+          ).toISOString(),
+        } as typeof mockUser),
+      });
+
+      expect(
+        screen.getByText(
+          'Your password has expired. Choose a new one before you continue.'
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText('Current password')).toBeInTheDocument();
+      expect(screen.queryByText(/temporary password/i)).not.toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole('button', { name: 'Save and continue' })
+      );
+
+      expect(
+        await screen.findByText('Current password is required')
+      ).toBeInTheDocument();
+    }
+  );
+
+  it('keeps the temporary-password copy while that password has not expired', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<ChangePasswordRequiredPage />, {
+      preloadedState: authFor({
+        ...roleUser('user'),
+        password_expires_at: new Date(
+          Date.now() + 80 * 24 * 60 * 60 * 1000
+        ).toISOString(),
+      } as typeof mockUser),
+    });
+
+    expect(screen.getByLabelText('Temporary password')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+    expect(
+      await screen.findByText('Temporary password is required')
+    ).toBeInTheDocument();
+  });
 });

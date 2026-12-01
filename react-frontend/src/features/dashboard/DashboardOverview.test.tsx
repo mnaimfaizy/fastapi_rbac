@@ -138,6 +138,7 @@ function filledDashboard(twelveAgo: Date, yesterday: Date): DashboardData {
     total_permissions: 29,
     total_permission_groups: 7,
     locked_users: 2,
+    passwords_expiring_soon: 5,
     active_sessions: 0,
   };
   return {
@@ -173,6 +174,7 @@ const emptyDashboard: DashboardData = {
     total_permissions: null,
     total_permission_groups: null,
     locked_users: null,
+    passwords_expiring_soon: null,
   },
   role_distribution: null,
   recent_sign_ins: null,
@@ -264,6 +266,76 @@ describe('DashboardOverview', () => {
     expect(getUsers).toHaveBeenLastCalledWith(1, 100, undefined, 'locked');
   });
 
+  it.each([
+    ['Admin', true, ADMIN_PERMISSIONS],
+    ['Manager', false, MANAGER_PERMISSIONS],
+  ] as const)(
+    'opens the %s users list filtered to expiring passwords from the card',
+    async (roleName, superuser, permissions) => {
+      const expiring = {
+        ...viewer('User', false, []),
+        id: 'u-expiring',
+        email: 'sana@example.com',
+        first_name: 'Sana',
+        roles: [],
+        password_expires_at: new Date(
+          Date.now() + 3 * 24 * 60 * 60 * 1000
+        ).toISOString(),
+      } as unknown as User;
+      getUsers.mockResolvedValue({
+        items: [expiring],
+        total: 1,
+        page: 1,
+        size: 100,
+        pages: 1,
+        previous_page: null,
+        next_page: null,
+      });
+      getDashboardData.mockResolvedValue(
+        filledDashboard(new Date(), new Date())
+      );
+      const testStore = configureStore({
+        reducer: {
+          auth: authReducer,
+          dashboard: dashboardReducer,
+          user: userReducer,
+        },
+        preloadedState: {
+          auth: {
+            user: viewer(roleName, superuser, [...permissions]),
+            accessToken: 'token',
+            refreshToken: null,
+            isAuthenticated: true,
+            isLoading: false,
+            error: null,
+            passwordChangeSuccess: false,
+            passwordResetRequested: false,
+            passwordResetSuccess: false,
+          },
+        },
+      });
+      window.history.pushState({}, '', '/dashboard');
+      renderWithProviders(
+        <Routes>
+          <Route path="/dashboard" element={<DashboardOverview />} />
+          <Route path="/dashboard/users" element={<UsersList />} />
+        </Routes>,
+        { testStore: testStore as unknown as AppStore }
+      );
+
+      await userEvent.click(
+        await screen.findByRole('link', { name: 'View users' })
+      );
+
+      expect(await screen.findByText('sana@example.com')).toBeInTheDocument();
+      expect(window.location.search).toBe('?status=Expiring');
+      expect(
+        screen.getByRole('button', { name: /filter by status/i })
+      ).toHaveTextContent('Status:Expiring');
+      expect(getUsers).toHaveBeenLastCalledWith(1, 100, undefined, 'expiring');
+    }
+  );
+
   it('shows the admin metrics, the role chart and real sign-in times', async () => {
     const twelveAgo = new Date(Date.now() - 12 * 60 * 1000);
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -293,6 +365,13 @@ describe('DashboardOverview', () => {
     expect(
       card('Locked accounts').getByRole('link', { name: 'View locked users' })
     ).toHaveAttribute('href', '/dashboard/users?status=Locked');
+    const expiring = card('Passwords expiring in 14 days');
+    expect(expiring.getByText('5')).toBeInTheDocument();
+    expect(expiring.getByText('Expiring')).toBeInTheDocument();
+    expect(expiring.getByRole('link', { name: 'View users' })).toHaveAttribute(
+      'href',
+      '/dashboard/users?status=Expiring'
+    );
 
     const distribution = card('Role distribution');
     expect(distribution.getByText('Admin')).toBeInTheDocument();
@@ -337,7 +416,6 @@ describe('DashboardOverview', () => {
     expect(screen.queryByText('Illustrative data')).not.toBeInTheDocument();
     expect(screen.queryByText('User Activity Trends')).not.toBeInTheDocument();
     expect(screen.queryByText('System Users Overview')).not.toBeInTheDocument();
-    expect(screen.queryByText(/expiring/i)).not.toBeInTheDocument();
   });
 
   it('drops role and permission stats for a manager and keeps the shared metrics', async () => {
@@ -373,6 +451,12 @@ describe('DashboardOverview', () => {
     expect(
       card('Locked accounts').getByRole('link', { name: 'View locked users' })
     ).toHaveAttribute('href', '/dashboard/users?status=Locked');
+    const expiring = card('Passwords expiring in 14 days');
+    expect(expiring.getByText('5')).toBeInTheDocument();
+    expect(expiring.getByRole('link', { name: 'View users' })).toHaveAttribute(
+      'href',
+      '/dashboard/users?status=Expiring'
+    );
     expect(screen.queryByText('Illustrative data')).not.toBeInTheDocument();
     expect(screen.queryByText('0')).not.toBeInTheDocument();
   });
@@ -482,6 +566,9 @@ describe('DashboardOverview', () => {
     expect(
       screen.queryByRole('link', { name: /locked users/i })
     ).not.toBeInTheDocument();
+    const expiring = card('Passwords expiring in 14 days');
+    expect(expiring.getByText('No data yet')).toBeInTheDocument();
+    expect(expiring.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByText('No role distribution')).toBeInTheDocument();
     expect(screen.getByText('No recent sign-ins')).toBeInTheDocument();
   });

@@ -315,6 +315,37 @@ describe('User home', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    [
+      'expired',
+      '2026-11-10T00:00:00Z',
+      '10 Nov 2026',
+      'Expired',
+      'Your password has expired.',
+    ],
+    [
+      'healthy',
+      '2027-01-18T00:00:00Z',
+      '18 Jan 2027',
+      'In 60 days',
+      'Your password expires in 60 days.',
+    ],
+  ])(
+    'shows the %s password state',
+    (_state, expiresAt, date, label, sentence) => {
+      renderHome({ password_expires_at: expiresAt });
+
+      const security = screen.getByRole('region', { name: 'Security status' });
+      expect(within(security).getByText(date)).toBeInTheDocument();
+      expect(within(security).getByText(label)).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          `You hold the User role with 5 permissions. ${sentence}`
+        )
+      ).toBeInTheDocument();
+    }
+  );
+
   it('shows Pending for an unverified email', () => {
     renderHome({ verified: false });
 

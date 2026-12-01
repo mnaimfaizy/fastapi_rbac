@@ -13,6 +13,7 @@ class DashboardStats(BaseModel):
     total_permissions: Optional[int] = None
     total_permission_groups: Optional[int] = None
     locked_users: Optional[int] = None
+    passwords_expiring_soon: Optional[int] = None
 
 
 class RoleCount(BaseModel):

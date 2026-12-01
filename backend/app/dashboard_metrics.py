@@ -4,15 +4,16 @@ The endpoint decides which of these a caller may see. This module only queries.
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Boolean, cast, func, select
+from sqlalchemy import Boolean, cast, false, func, select
 from sqlalchemy.sql.selectable import Select
 from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.config import settings
 from app.models.audit_log_model import AuditLog
 from app.models.permission_group_model import PermissionGroup
 from app.models.permission_model import Permission
@@ -24,6 +25,8 @@ from app.models.user_role_model import UserRole
 # Password and OAuth2 sign-ins both count as a sign-in.
 SIGN_IN_ACTIONS = ("successful_login", "oauth2_successful_login")
 SIGN_IN_LIMIT = 10
+# A password that expires within this many days counts as Expiring (#425).
+EXPIRING_WINDOW_DAYS = 14
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,29 @@ async def count_locked_users(db: AsyncSession) -> int:
     return await _count(
         db,
         select(func.count()).select_from(User).where(*locked_now_clauses()),
+    )
+
+
+def password_expiring_clauses() -> tuple[Any, ...]:
+    """
+    WHERE clauses for passwords that expire within ``EXPIRING_WINDOW_DAYS``,
+    including those that already have. No recorded change date never expires,
+    and a ``REQUIRE_PASSWORD_CHANGE_DAYS`` of 0 or less matches nobody.
+    """
+    lifetime_days = settings.REQUIRE_PASSWORD_CHANGE_DAYS
+    if lifetime_days <= 0:
+        return (false(),)
+    latest_change = _naive_utc_now() - timedelta(days=lifetime_days - EXPIRING_WINDOW_DAYS)
+    return (
+        col(User.last_changed_password_date).is_not(None),
+        col(User.last_changed_password_date) <= latest_change,
+    )
+
+
+async def count_passwords_expiring(db: AsyncSession) -> int:
+    return await _count(
+        db,
+        select(func.count()).select_from(User).where(*password_expiring_clauses()),
     )
 
 

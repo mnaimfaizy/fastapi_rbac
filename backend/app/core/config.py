@@ -247,7 +247,8 @@ class Settings(BaseSettings):
 
     # Account Security Settings
     MAX_PASSWORD_CHANGE_ATTEMPTS: int = 3  # Maximum password change attempts per hour
-    REQUIRE_PASSWORD_CHANGE_DAYS: int = 90  # Force password change every 90 days
+    # Password lifetime in days after the last change; 0 or less turns expiry off (#425)
+    REQUIRE_PASSWORD_CHANGE_DAYS: int = 90
     ENABLE_BRUTE_FORCE_PROTECTION: bool = True
     BRUTE_FORCE_TIME_WINDOW: int = 3600  # 1 hour window for attempt counting
     PASSWORD_MIN_AGE_HOURS: int = 24  # Minimum time between password changes
