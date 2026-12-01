@@ -9,6 +9,7 @@ In ``test/api/`` because these boot the app in-process: see
 """
 
 from datetime import datetime, timedelta, timezone
+from test.api.test_disable_delete_sessions import events_named
 from test.api.test_role_grant_ceiling import make_role, sign_in, url
 from test.api.test_user_target_ceiling import (
     CALLER_PERMISSIONS,
@@ -23,10 +24,12 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient, Response
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
 from app.models.role_model import Role
 from app.models.user_model import User
+from app.utils import background_tasks
 
 ATTEMPTS = settings.MAX_LOGIN_ATTEMPTS
 
@@ -206,3 +209,82 @@ async def test_an_anonymous_caller_is_refused(client: AsyncClient, user_factory:
 
     assert response.status_code == 401, response.text
     assert await lock_fields(user_factory, target) == (True, True, ATTEMPTS)
+
+
+async def unlock_events(db: AsyncSession) -> list[tuple[Any, Any]]:
+    """(actor id, details) of every ``user_unlocked`` audit row."""
+    return [(row.actor_id, row.details) for row in await events_named(db, "user_unlocked")]
+
+
+async def test_an_unlock_is_recorded_with_the_caller_as_the_actor(
+    client: AsyncClient,
+    db: AsyncSession,
+    user_factory: Any,
+    role_factory: Any,
+    permission_factory: Any,
+) -> None:
+    role = await make_role(role_factory, permission_factory, CALLER_PERMISSIONS)
+    caller, headers = await sign_in(client, user_factory, [role])
+    caller_id = caller.id
+    target = await make_locked(user_factory)
+    target_id, email = target.id, target.email
+
+    response = await unlock(client, headers, target_id)
+
+    assert response.status_code == 200, response.text
+    assert await unlock_events(db) == [
+        (
+            caller_id,
+            {"email": email, "subject_user_id": str(target_id), "actor_id": str(caller_id)},
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("locked", "caller_permissions", "expected_status"),
+    [
+        pytest.param(False, CALLER_PERMISSIONS, 200, id="not-locked"),
+        pytest.param(True, ("user.read",), 403, id="refused"),
+    ],
+)
+async def test_nothing_is_recorded_when_nothing_is_unlocked(
+    client: AsyncClient,
+    db: AsyncSession,
+    user_factory: Any,
+    role_factory: Any,
+    permission_factory: Any,
+    locked: bool,
+    caller_permissions: tuple[str, ...],
+    expected_status: int,
+) -> None:
+    headers = await caller_headers(client, user_factory, role_factory, permission_factory, caller_permissions)
+    if locked:
+        target = await make_locked(user_factory)
+    else:
+        target = await user_factory.create(email=f"open-{uuid4().hex[:8]}@example.com", password=PASSWORD)
+
+    response = await unlock(client, headers, target.id)
+
+    assert response.status_code == expected_status, response.text
+    assert await unlock_events(db) == []
+
+
+async def test_a_failed_audit_write_still_answers_with_the_unlocked_user(
+    client: AsyncClient,
+    user_factory: Any,
+    role_factory: Any,
+    permission_factory: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = await caller_headers(client, user_factory, role_factory, permission_factory)
+    target = await make_locked(user_factory)
+
+    async def refuse_to_persist(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("audit store down")
+
+    monkeypatch.setattr(background_tasks, "_persist_security_event", refuse_to_persist)
+
+    response = await unlock(client, headers, target.id)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["is_locked"] is False
