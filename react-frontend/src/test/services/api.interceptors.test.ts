@@ -60,7 +60,10 @@ import {
   markPasswordChangeRequired,
   refreshAccessToken,
 } from '../../store/slices/authSlice';
+import csrfService from '../../services/csrfService';
 
+const requestHandler =
+  mockAxiosInstance.interceptors.request.use.mock.calls[0][0];
 const responseErrorHandler =
   mockAxiosInstance.interceptors.response.use.mock.calls[0][1];
 
@@ -341,4 +344,82 @@ describe('api login refusals', () => {
       expect(store.dispatch).not.toHaveBeenCalled();
     }
   );
+});
+
+// Each CSRF fetch resets the cookie, so concurrent requests must share one
+// (#337).
+describe('api CSRF token fetch', () => {
+  const post = (url: string) => ({
+    method: 'post',
+    url,
+    headers: {} as Record<string, string>,
+  });
+
+  /** A token fetch that stays pending until the test resolves it. */
+  const pendingFetch = () => {
+    let resolve: (token: string) => void = () => {};
+    const promise = new Promise<string>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+
+  beforeEach(() => {
+    vi.mocked(csrfService.getOrFetchCsrfToken).mockReset();
+    vi.mocked(csrfService.clearCsrfToken).mockClear();
+  });
+
+  it('is one fetch for two concurrent POSTs with no cached token', async () => {
+    const fetch = pendingFetch();
+    vi.mocked(csrfService.getOrFetchCsrfToken).mockReturnValue(fetch.promise);
+
+    const requests = [
+      requestHandler(post('/auth/new_access_token')),
+      requestHandler(post('/auth/logout')),
+    ];
+    fetch.resolve('shared-token');
+    const configs = await Promise.all(requests);
+
+    expect(csrfService.getOrFetchCsrfToken).toHaveBeenCalledTimes(1);
+    expect(configs.map((config) => config.headers['X-CSRF-Token'])).toEqual([
+      'shared-token',
+      'shared-token',
+    ]);
+  });
+
+  it('is fetched again once the shared one has settled', async () => {
+    vi.mocked(csrfService.getOrFetchCsrfToken).mockResolvedValue('token');
+
+    await requestHandler(post('/auth/logout'));
+    await requestHandler(post('/auth/logout'));
+
+    expect(csrfService.getOrFetchCsrfToken).toHaveBeenCalledTimes(2);
+  });
+
+  it('is one fetch for two concurrent retries after a CSRF refusal', async () => {
+    const fetch = pendingFetch();
+    vi.mocked(csrfService.getOrFetchCsrfToken).mockReturnValue(fetch.promise);
+    const refusal = () => ({
+      response: {
+        status: 403,
+        data: { detail: 'CSRF token validation failed' },
+      },
+      config: post('/users'),
+    });
+    const refusals = [refusal(), refusal()];
+
+    // The mocked instance cannot be called to replay the request, so each
+    // retry rejects after setting its header.
+    const retries = refusals.map((error) =>
+      expect(responseErrorHandler(error)).rejects.toBeDefined()
+    );
+    fetch.resolve('new-token');
+    await Promise.all(retries);
+
+    expect(csrfService.clearCsrfToken).toHaveBeenCalledTimes(2);
+    expect(csrfService.getOrFetchCsrfToken).toHaveBeenCalledTimes(1);
+    expect(
+      refusals.map((error) => error.config.headers['X-CSRF-Token'])
+    ).toEqual(['new-token', 'new-token']);
+  });
 });

@@ -307,13 +307,50 @@ describe('User home', () => {
     const security = screen.getByRole('region', { name: 'Security status' });
     expect(within(security).getByText('Expires')).toBeInTheDocument();
     expect(within(security).getByText('27 Nov 2026')).toBeInTheDocument();
-    expect(within(security).getByText('In 8 days')).toBeInTheDocument();
+    // The amber pill carries a clock.
+    expect(
+      within(security).getByText('In 8 days').querySelector('svg')
+    ).toHaveAttribute('aria-hidden', 'true');
     expect(
       screen.getByText(
         'You hold the User role with 5 permissions. Your password expires in 8 days.'
       )
     ).toBeInTheDocument();
   });
+
+  it.each([
+    [
+      'expired',
+      '2026-11-10T00:00:00Z',
+      '10 Nov 2026',
+      'Expired',
+      'Your password has expired.',
+      true,
+    ],
+    [
+      'healthy',
+      '2027-01-18T00:00:00Z',
+      '18 Jan 2027',
+      'In 60 days',
+      'Your password expires in 60 days.',
+      false,
+    ],
+  ])(
+    'shows the %s password state',
+    (_state, expiresAt, date, label, sentence, clock) => {
+      renderHome({ password_expires_at: expiresAt });
+
+      const security = screen.getByRole('region', { name: 'Security status' });
+      expect(within(security).getByText(date)).toBeInTheDocument();
+      const pill = within(security).getByText(label);
+      expect(pill.querySelector('svg') !== null).toBe(clock);
+      expect(
+        screen.getByText(
+          `You hold the User role with 5 permissions. ${sentence}`
+        )
+      ).toBeInTheDocument();
+    }
+  );
 
   it('shows Pending for an unverified email', () => {
     renderHome({ verified: false });

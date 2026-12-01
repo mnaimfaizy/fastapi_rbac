@@ -6,6 +6,7 @@ export interface DashboardStats {
   total_permissions?: number | null;
   total_permission_groups?: number | null;
   locked_users?: number | null;
+  passwords_expiring_soon?: number | null;
 }
 
 export interface RoleCount {

@@ -1,13 +1,22 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { differenceInSeconds, format, formatDistance } from 'date-fns';
-import { AlertCircle, Lock, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  Clock,
+  Lock,
+  ShieldCheck,
+  UserCheck,
+  Users,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
 import { usePermissions } from '@/hooks/usePermissions';
 import { fetchDashboardData } from '@/store/slices/dashboardSlice';
 import { StatsCard } from '@/components/dashboard/stats-card';
 import { EmptyState } from '@/components/common/EmptyState';
+import { StatusBadge } from '@/components/common/StatusBadge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
   Card,
@@ -23,6 +32,7 @@ import { cn } from '@/lib/utils';
 const ALL_USERS_HREF = '/dashboard/users';
 // The users list reads `?status=` and asks the API for those users only.
 const LOCKED_USERS_HREF = '/dashboard/users?status=Locked';
+const EXPIRING_USERS_HREF = '/dashboard/users?status=Expiring';
 // The Roles and Permissions cards are for people who manage the access
 // catalogue. Reading roles or permissions is not enough: a manager holds
 // role.read and permission.read but is read-only there, so those cards stay
@@ -98,6 +108,7 @@ function MetricCard({
   icon: Icon,
   className,
   link,
+  badge,
 }: {
   title: string;
   value: number | null | undefined;
@@ -105,6 +116,8 @@ function MetricCard({
   icon?: LucideIcon;
   className?: string;
   link?: { to: string; label: string };
+  /** Shown beside the value, on a card that has a link. */
+  badge?: ReactNode;
 }) {
   if (value == null) {
     return (
@@ -132,15 +145,21 @@ function MetricCard({
           {Icon && <Icon className="text-muted-foreground h-4 w-4" />}
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{value.toLocaleString()}</div>
+          <div className="flex items-center gap-2.5">
+            <div className="text-[30px] leading-none font-semibold tracking-[-0.02em]">
+              {value.toLocaleString()}
+            </div>
+            {badge}
+          </div>
           {description && (
             <p className="text-muted-foreground text-xs">{description}</p>
           )}
           <Link
             to={link.to}
-            className="text-primary mt-2 inline-block text-[13px] font-medium underline-offset-4 hover:underline"
+            className="text-primary mt-2 inline-flex items-center gap-1 text-[13px] font-medium underline-offset-4 hover:underline"
           >
             {link.label}
+            <ArrowRight aria-hidden="true" className="size-3.5" />
           </Link>
         </CardContent>
       </Card>
@@ -374,6 +393,8 @@ const DashboardOverview = () => {
 
   const showRoles = managesRoles && stats.total_roles != null;
   const showPermissions = managesPermissions && stats.total_permissions != null;
+  const accountCardSpan =
+    showRoles && showPermissions ? 'xl:col-span-2' : undefined;
 
   return (
     <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6">
@@ -431,14 +452,22 @@ const DashboardOverview = () => {
             icon={Lock}
           />
         ) : null}
-        {/* Below a full row of four (admin), Locked accounts takes the
-            half-width slot the artboard gives it. */}
+        {/* Below a full row of four (admin), the two account cards take the
+            half-width slots the artboard gives them. */}
         <MetricCard
           title="Locked accounts"
           value={stats.locked_users}
           icon={Lock}
           link={{ to: LOCKED_USERS_HREF, label: 'View locked users' }}
-          className={showRoles && showPermissions ? 'xl:col-span-2' : undefined}
+          className={accountCardSpan}
+        />
+        <MetricCard
+          title="Passwords expiring in 14 days"
+          value={stats.passwords_expiring_soon}
+          icon={Clock}
+          badge={<StatusBadge status="expiring" />}
+          link={{ to: EXPIRING_USERS_HREF, label: 'View users' }}
+          className={accountCardSpan}
         />
       </div>
 

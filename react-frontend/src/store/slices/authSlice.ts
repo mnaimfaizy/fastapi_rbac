@@ -1,16 +1,22 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import { AuthState, LoginCredentials } from '../../models/auth';
+import { AuthState, LoginCredentials, TokenRead } from '../../models/auth';
 import authService from '../../services/auth.service';
 import authTokenManager from '../../services/authTokenManager';
 import {
   setStoredAccessToken,
   setAuthSessionHint,
+  hasAuthSessionHint,
   clearAuthTokens,
 } from '../../lib/tokenStorage';
 import { normalizeApiError } from '../../lib/apiError';
 
+/** The session restore on page load: `restoring` until it has settled. */
+type RestoreStatus = 'idle' | 'restoring' | 'done';
+
+type AuthSliceState = AuthState & { restoreStatus: RestoreStatus };
+
 // Initial state
-const initialState: AuthState = {
+const initialState: AuthSliceState = {
   user: null,
   accessToken: null,
   refreshToken: null,
@@ -20,6 +26,8 @@ const initialState: AuthState = {
   passwordChangeSuccess: false,
   passwordResetRequested: false,
   passwordResetSuccess: false,
+  // Restoring from the first render, so nothing reads "signed out" too early.
+  restoreStatus: hasAuthSessionHint() ? 'restoring' : 'idle',
 };
 
 // Async thunks for authentication actions
@@ -46,12 +54,25 @@ export const loginUser = createAsyncThunk(
   }
 );
 
+/**
+ * The refresh request in flight. Every trigger that arrives while it is pending
+ * shares it: parallel refreshes each fail the others' CSRF check (#337).
+ */
+let refreshInFlight: Promise<TokenRead> | null = null;
+
+const sharedRefresh = (): Promise<TokenRead> => {
+  refreshInFlight ??= authService.refreshToken().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+};
+
 export const refreshAccessToken = createAsyncThunk(
   'auth/refreshToken',
   async (_, { rejectWithValue, dispatch }) => {
     try {
       // Refresh token is sent automatically via HttpOnly cookie
-      const response = await authService.refreshToken();
+      const response = await sharedRefresh();
       return response;
     } catch (error) {
       // Log the user out whenever token refresh fails
@@ -107,6 +128,29 @@ export const getCurrentUser = createAsyncThunk(
       }
       return rejectWithValue('Failed to fetch user data');
     }
+  }
+);
+
+/**
+ * Restores the session when the app loads: a new access token, then the user.
+ * Skipped when no earlier sign-in left a session to restore.
+ */
+export const restoreSession = createAsyncThunk<
+  void,
+  void,
+  { state: { auth: AuthSliceState } }
+>(
+  'auth/restoreSession',
+  async (_, { dispatch }) => {
+    // A failed refresh has already logged out; there is no user to fetch.
+    const refreshed = await dispatch(refreshAccessToken());
+    if (refreshAccessToken.fulfilled.match(refreshed)) {
+      await dispatch(getCurrentUser());
+    }
+  },
+  {
+    condition: (_, { getState }) =>
+      hasAuthSessionHint() || getState().auth.restoreStatus === 'restoring',
   }
 );
 
@@ -219,11 +263,12 @@ const authSlice = createSlice({
   initialState,
   reducers: {
     // Logout user by clearing state and tokens
-    logout: () => {
+    logout: (state) => {
       // Clear any token expiry timers
       authTokenManager.clearExpiryTimer();
       clearAuthTokens();
-      return { ...initialState };
+      // A restore in progress ends when its thunk settles, not here.
+      return { ...initialState, restoreStatus: state.restoreStatus };
     },
     // The API refused a request because the user holds a temporary password
     // (403 password_change_required, ADR 0014). The session stays; the route
@@ -275,6 +320,17 @@ const authSlice = createSlice({
       .addCase(loginUser.rejected, (state, action) => {
         state.isLoading = false;
         state.error = action.payload as string;
+      })
+
+      // Handle the session restore on page load
+      .addCase(restoreSession.pending, (state) => {
+        state.restoreStatus = 'restoring';
+      })
+      .addCase(restoreSession.fulfilled, (state) => {
+        state.restoreStatus = 'done';
+      })
+      .addCase(restoreSession.rejected, (state) => {
+        state.restoreStatus = 'done';
       })
 
       // Handle token refresh

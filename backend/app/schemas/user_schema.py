@@ -68,6 +68,9 @@ class IUserRead(UserBase):
     id: UUID
     roles: list[dict[str, Any]]  # Change to accept role objects instead of strings
     permissions: list[str] | None = []  # Add permissions field
+    # Computed on read from the last change and REQUIRE_PASSWORD_CHANGE_DAYS,
+    # never stored (#425). None when the password does not expire.
+    password_expires_at: datetime | None = None
 
     # This usage is standard for Pydantic v2/SQLModel
     model_config = {  # Changed from SQLModel.Config(...) to a dictionary

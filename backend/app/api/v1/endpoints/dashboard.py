@@ -56,6 +56,7 @@ async def get_dashboard_data(
         stats.total_users = await dashboard_metrics.count_users(db)
         stats.active_users = await dashboard_metrics.count_active_users(db)
         stats.locked_users = await dashboard_metrics.count_locked_users(db)
+        stats.passwords_expiring_soon = await dashboard_metrics.count_passwords_expiring(db)
         sign_ins = [
             RecentSignIn(
                 id=row.id,

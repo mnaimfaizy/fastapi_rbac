@@ -19,6 +19,7 @@ from app.db.session import SessionLocal, get_redis_client
 from app.models.user_model import User
 from app.utils import sessions
 from app.utils.sanitization import InputSanitizer
+from app.utils.user_utils import password_change_required
 
 # Import CSRF protection for dependency injection
 csrf_protect = None  # Will be set by main.py during startup
@@ -74,10 +75,12 @@ def get_current_user(
     """Authenticate the bearer token and authorize the caller.
 
     A user whose ``needs_to_change_password`` is set (an administrator chose
-    their password) is refused with 403 ``password_change_required`` unless the
-    route passes ``allow_pending_password_change=True``. Restriction is the
-    default so a new route cannot forget it. Only change password, logout,
-    logout all and ``GET /users/me`` opt in (ADR 0014).
+    their password), or whose password has expired
+    (``REQUIRE_PASSWORD_CHANGE_DAYS``), is refused with 403
+    ``password_change_required`` unless the route passes
+    ``allow_pending_password_change=True``. Restriction is the default so a new
+    route cannot forget it. Only change password, logout, logout all and
+    ``GET /users/me`` opt in (ADR 0014, ADR 0016).
     """
 
     async def current_user(
@@ -106,9 +109,9 @@ def get_current_user(
 
         remember_authenticated_identity(request, user_from_db.id)
 
-        # Before the superuser return: a temporary password restricts
-        # superusers too. Read from the row, never from a token claim.
-        if user_from_db.needs_to_change_password and not allow_pending_password_change:
+        # Before the superuser return: a temporary or expired password
+        # restricts superusers too. Read from the row, never from a token claim.
+        if password_change_required(user_from_db) and not allow_pending_password_change:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=PASSWORD_CHANGE_REQUIRED_DETAIL,

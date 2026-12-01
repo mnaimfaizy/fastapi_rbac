@@ -76,6 +76,10 @@ _Avoid_: Password update, password reset (when meaning any change), set password
 A password an administrator chose for a user, through admin create or admin set. Until the user replaces it, they can only change their password, see their own profile, and log out. See ADR 0014.
 _Avoid_: Initial password, one-time password, forced reset
 
+**Expiring**:
+A user whose password expires within 14 days or has already expired. A password expires `REQUIRE_PASSWORD_CHANGE_DAYS` days after its last change; it never expires when no change date is recorded or the setting is 0 or less. An expired password restricts the account like a **Temporary password**: until the user replaces it, they can only change their password, see their own profile, and log out. See ADR 0016.
+_Avoid_: Expired (when meaning this status, which also covers passwords that have not expired yet)
+
 **Role**:
 A named set of permissions assignable to users.
 _Avoid_: Group (when meaning a role)

@@ -250,6 +250,7 @@ async def test_a_caller_without_a_permission_gets_null_not_zero(
     assert role_data["stats"]["total_role_groups"] is None
     assert role_data["stats"]["total_users"] is None
     assert role_data["stats"]["locked_users"] is None
+    assert role_data["stats"]["passwords_expiring_soon"] is None
     assert role_data["recent_sign_ins"] is None
 
     plain_headers, _email = await sign_in_holding(client, user_factory, role_factory, permission_factory, [])
@@ -262,6 +263,7 @@ async def test_a_caller_without_a_permission_gets_null_not_zero(
         "total_permissions": None,
         "total_permission_groups": None,
         "locked_users": None,
+        "passwords_expiring_soon": None,
     }
     assert plain["role_distribution"] is None
     assert plain["recent_sign_ins"] is None

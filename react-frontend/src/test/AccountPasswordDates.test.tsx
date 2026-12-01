@@ -54,19 +54,23 @@ describe('parseApiTimestamp', () => {
 });
 
 describe('Security tab password status in a zone east of UTC', () => {
-  it('shows the date and age of the change in the viewer’s own time', async () => {
+  it('reads the naive change date as UTC and shows UTC dates, as User home does', async () => {
     // 20:00 UTC on 9 Oct is 05:00 on 10 Oct in Tokyo.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-10T21:00:00Z'));
     renderAccountAt('/dashboard/account/security', 'user', {
       last_changed_password_date: '2026-10-09T20:00:00',
+      password_expires_at: '2027-01-07T20:00:00Z',
     });
 
     const status = await screen.findByRole('region', {
       name: 'Password status',
     });
-    expect(within(status).getByText('10 Oct 2026')).toBeInTheDocument();
+    expect(within(status).getByText('9 Oct 2026')).toBeInTheDocument();
     expect(within(status).getByText('1 day')).toBeInTheDocument();
-    expect(within(status).getByText('8 Jan 2027')).toBeInTheDocument();
+    expect(within(status).getByText('7 Jan 2027')).toBeInTheDocument();
+    expect(
+      within(status).getByText('Passwords expire every 90 days.')
+    ).toBeInTheDocument();
   });
 });

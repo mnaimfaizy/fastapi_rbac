@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import type { User } from '@/models/user';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { formatDate } from '@/lib/utils';
+import { parseApiTimestamp } from '@/features/account/parseApiTimestamp';
 import {
   signInLabel,
   signInTitle,
@@ -13,6 +14,7 @@ import {
   fullName,
   initials,
   userExceptions,
+  type UserException,
 } from './users-list-model';
 
 export function UserAvatar({
@@ -53,6 +55,23 @@ export function RoleChips({ user }: { user: User }) {
   );
 }
 
+/** The badge's hover text, where the account has a date to give. */
+function badgeDescription(
+  user: User,
+  exception: UserException
+): string | undefined {
+  if (exception === 'locked' && user.locked_until) {
+    return `Locked until ${formatDate(user.locked_until)}`;
+  }
+  const expiresAt =
+    exception === 'expiring'
+      ? parseApiTimestamp(user.password_expires_at)
+      : null;
+  if (!expiresAt) return undefined;
+  const verb = expiresAt.getTime() <= Date.now() ? 'expired' : 'expires';
+  return `Password ${verb} ${formatDay(expiresAt.toISOString())}`;
+}
+
 /** Exception badges only: a healthy user shows nothing. */
 export function UserStatusBadges({ user }: { user: User }) {
   const exceptions = userExceptions(user);
@@ -63,11 +82,7 @@ export function UserStatusBadges({ user }: { user: User }) {
         <StatusBadge
           key={exception}
           status={exception}
-          description={
-            exception === 'locked' && user.locked_until
-              ? `Locked until ${formatDate(user.locked_until)}`
-              : undefined
-          }
+          description={badgeDescription(user, exception)}
         />
       ))}
     </div>

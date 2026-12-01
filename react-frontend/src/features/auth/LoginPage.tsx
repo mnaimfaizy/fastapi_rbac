@@ -6,6 +6,7 @@ import {
   useLocation,
   useNavigate,
   useSearchParams,
+  type Path,
 } from 'react-router-dom';
 import { z } from 'zod';
 
@@ -48,7 +49,7 @@ function failureCopy(message: string): { title: string; detail?: string } {
 }
 
 export default function LoginPage() {
-  const { isAuthenticated, isLoading, error } = useAppSelector(
+  const { isAuthenticated, user, isLoading, error } = useAppSelector(
     (state) => state.auth
   );
   const dispatch = useAppDispatch();
@@ -65,9 +66,10 @@ export default function LoginPage() {
     defaultValues: { email: '', password: '' },
   });
 
-  const from =
-    (location.state as { from?: { pathname?: string } } | null)?.from
-      ?.pathname || '/dashboard';
+  const requested = (location.state as { from?: Partial<Path> } | null)?.from;
+  const from = requested?.pathname
+    ? `${requested.pathname}${requested.search ?? ''}${requested.hash ?? ''}`
+    : '/dashboard';
 
   const stateNotice =
     location.state &&
@@ -79,7 +81,8 @@ export default function LoginPage() {
     searchParams.get('notice') === SIGNED_OUT_EVERYWHERE_NOTICE ||
     stateNotice === SIGNED_OUT_EVERYWHERE_NOTICE;
 
-  if (isAuthenticated) {
+  // Without a user the route guard would send this straight back here.
+  if (isAuthenticated && user) {
     return <Navigate to={from} replace />;
   }
 

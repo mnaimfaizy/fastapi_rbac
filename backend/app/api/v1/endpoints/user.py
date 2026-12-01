@@ -14,7 +14,7 @@ from app import crud
 from app.api import deps
 from app.api.deps import get_redis_client
 from app.core.config import settings
-from app.dashboard_metrics import locked_now_clauses
+from app.dashboard_metrics import locked_now_clauses, password_expiring_clauses
 from app.deps import user_deps
 from app.models import User
 from app.schemas.response_schema import (
@@ -41,16 +41,18 @@ router = APIRouter()
 @router.get("/list")
 async def read_users_list(
     params: Params = Depends(),
-    status_filter: Literal["locked", "pending", "disabled"] | None = Query(None, alias="status"),
+    status_filter: Literal["locked", "pending", "disabled", "expiring"] | None = Query(None, alias="status"),
     db_session: AsyncSession = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_user(required_permissions=["user.read"])),
 ) -> IGetResponsePaginated[Any]:
     """
     Retrieve users. Requires admin or manager role
 
-    Optional ``status`` (locked, pending or disabled) narrows the list. Locked
-    means sign-in would still refuse the account: locked, with a lockout window
-    that has not passed, as the dashboard's Locked accounts count.
+    Optional ``status`` (locked, pending, disabled or expiring) narrows the
+    list. Locked means sign-in would still refuse the account: locked, with a
+    lockout window that has not passed, as the dashboard's Locked accounts
+    count. Expiring means the password expires within 14 days or already has,
+    as the dashboard's expiring count (#425).
 
     Required roles:
     - admin
@@ -63,6 +65,8 @@ async def read_users_list(
         query = select(User).where(cast(User.verified, Boolean).is_(False))
     elif status_filter == "disabled":
         query = select(User).where(cast(User.is_active, Boolean).is_(False))
+    elif status_filter == "expiring":
+        query = select(User).where(*password_expiring_clauses())
     users = await crud.user.get_multi_paginated(params=params, query=query, db_session=db_session)
 
     # paginate() builds the page class from this route's return annotation, so
