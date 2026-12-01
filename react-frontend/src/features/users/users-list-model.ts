@@ -3,12 +3,16 @@ import type { User } from '@/models/user';
 
 /**
  * The account exceptions the users list shows. Healthy users show none.
- * Labels follow the CONTEXT.md glossary: Locked, Disabled, Pending, plus
- * Expiring for a password that expires soon or already has.
+ * Disabled, Pending and Expiring are CONTEXT.md glossary terms. Locked is the
+ * temporary failed-attempt state, which has no entry of its own.
  */
 export type UserException = 'locked' | 'expiring' | 'disabled' | 'pending';
 
-/** A password that expires within this many days counts as Expiring (#425). */
+/**
+ * A password that expires within this window, or already has, counts as
+ * Expiring (#425). A copy of the backend's `EXPIRING_WINDOW_DAYS`
+ * (`backend/app/dashboard_metrics.py`): change both together.
+ */
 const EXPIRING_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
 function passwordExpiring(user: User, now: number): boolean {
