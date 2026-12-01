@@ -1,14 +1,29 @@
+import { parseApiTimestamp } from '@/features/account/parseApiTimestamp';
 import type { User } from '@/models/user';
 
 /**
  * The account exceptions the users list shows. Healthy users show none.
- * Labels follow the CONTEXT.md glossary: Locked, Disabled, Pending.
+ * Disabled, Pending and Expiring are CONTEXT.md glossary terms. Locked is the
+ * temporary failed-attempt state, which has no entry of its own.
  */
-export type UserException = 'locked' | 'disabled' | 'pending';
+export type UserException = 'locked' | 'expiring' | 'disabled' | 'pending';
+
+/**
+ * A password that expires within this window, or already has, counts as
+ * Expiring (#425). A copy of the backend's `EXPIRING_WINDOW_DAYS`
+ * (`backend/app/dashboard_metrics.py`): change both together.
+ */
+const EXPIRING_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+
+function passwordExpiring(user: User, now: number): boolean {
+  const expiresAt = parseApiTimestamp(user.password_expires_at);
+  return expiresAt !== null && expiresAt.getTime() - now <= EXPIRING_WINDOW_MS;
+}
 
 export function userExceptions(user: User): UserException[] {
   const exceptions: UserException[] = [];
   if (user.is_locked) exceptions.push('locked');
+  if (passwordExpiring(user, Date.now())) exceptions.push('expiring');
   if (!user.is_active) exceptions.push('disabled');
   if (!user.verified) exceptions.push('pending');
   return exceptions;
@@ -34,11 +49,17 @@ export function formatDay(value: string | null | undefined): string {
 }
 
 /** Status filter values, as they appear in the menu and in `?status=`. */
-export const STATUS_FILTERS = ['Locked', 'Pending', 'Disabled'] as const;
+export const STATUS_FILTERS = [
+  'Locked',
+  'Expiring',
+  'Pending',
+  'Disabled',
+] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 
 const EXCEPTION_FOR: Record<StatusFilter, UserException> = {
   Locked: 'locked',
+  Expiring: 'expiring',
   Pending: 'pending',
   Disabled: 'disabled',
 };
@@ -81,11 +102,13 @@ export function filterUsers(users: User[], filters: UserListFilters): User[] {
     ) {
       return false;
     }
-    // Locked is whatever the server returned for `?status=locked`. A second
-    // check against the browser clock would drop a row the server still counts.
+    // Locked and Expiring are whatever the server returned for that
+    // `?status=`. A second check against the browser clock would drop a row the
+    // server still counts.
     if (
       filters.status &&
       filters.status !== 'Locked' &&
+      filters.status !== 'Expiring' &&
       !userExceptions(user).includes(EXCEPTION_FOR[filters.status])
     ) {
       return false;

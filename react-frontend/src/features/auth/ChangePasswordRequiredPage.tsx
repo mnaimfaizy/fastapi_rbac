@@ -17,10 +17,13 @@ import {
 import { AuthHeading } from './components/AuthHeading';
 import { PasswordChecklist } from './components/PasswordChecklist';
 import { PasswordField } from './components/PasswordField';
+import { parseApiTimestamp } from '@/features/account/parseApiTimestamp';
 
 const passwordChangeSchema = z
   .object({
-    currentPassword: z.string().min(1, 'Temporary password is required'),
+    // The page words this error, since the field's name depends on why the
+    // password must change.
+    currentPassword: z.string().min(1),
     newPassword: passwordPolicySchema,
     confirmPassword: z.string().min(1, 'Confirm password is required'),
   })
@@ -33,7 +36,8 @@ type PasswordChangeFormData = z.infer<typeof passwordChangeSchema>;
 
 /**
  * `/change-password-required`: the only page for someone holding a temporary
- * password (ADR 0014). The same form is shown for every role.
+ * password (ADR 0014) or an expired one (ADR 0016). The same form is shown for
+ * every role.
  */
 const ChangePasswordRequiredPage = () => {
   const { isAuthenticated, user, isLoading, error } = useAppSelector(
@@ -98,12 +102,19 @@ const ChangePasswordRequiredPage = () => {
   };
 
   const passwordError = errors.newPassword?.message;
+  const expiresAt = parseApiTimestamp(user.password_expires_at);
+  const expired = expiresAt !== null && expiresAt.getTime() <= Date.now();
+  const currentLabel = expired ? 'Current password' : 'Temporary password';
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5">
       <AuthHeading
         title="Set a new password"
-        description="You signed in with a temporary password. Choose your own before you continue."
+        description={
+          expired
+            ? 'Your password has expired. Choose a new one before you continue.'
+            : 'You signed in with a temporary password. Choose your own before you continue.'
+        }
       />
 
       {error ? (
@@ -115,9 +126,11 @@ const ChangePasswordRequiredPage = () => {
 
       <PasswordField
         id="temporary-password"
-        label="Temporary password"
+        label={currentLabel}
         autoComplete="current-password"
-        error={errors.currentPassword?.message}
+        error={
+          errors.currentPassword ? `${currentLabel} is required` : undefined
+        }
         {...register('currentPassword')}
       />
 
@@ -143,8 +156,8 @@ const ChangePasswordRequiredPage = () => {
       </Button>
       <Button
         type="button"
-        variant="outline"
-        className="h-10 w-full"
+        variant="ghost"
+        className="text-foreground-secondary h-10 w-full font-medium"
         onClick={handleLogout}
       >
         Sign out

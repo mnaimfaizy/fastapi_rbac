@@ -50,4 +50,4 @@ Two smaller faults went with it. The `User` model defaulted the flag to `True`, 
 - Every admin-created user now has to change their password on first use, including on deployments with auto-verification on, where the flag used to stay off.
 - A superuser holding a temporary password cannot administer anything until they change it. Seeded superusers are created with the flag off.
 - Non-SPA clients that call a restricted route with a flagged user receive the 403 above and must call `POST /auth/change_password` first.
-- Temporary passwords do not expire by time. That, and expiry or rotation of ordinary passwords, are out of scope.
+- Temporary passwords do not expire by time. That, and expiry or rotation of ordinary passwords, are out of scope. [ADR 0016](./0016-password-expiry-restricts-like-a-temporary-password.md) supersedes this consequence.

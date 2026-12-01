@@ -236,6 +236,7 @@ describe('Security tab: password status', () => {
       vi.setSystemTime(new Date('2026-11-19T12:00:00Z'));
       renderAccountAt(SECURITY, role, {
         last_changed_password_date: '2026-10-09T12:00:00Z',
+        password_expires_at: '2027-01-07T12:00:00Z',
         verified: true,
       });
 
@@ -247,10 +248,76 @@ describe('Security tab: password status', () => {
       ).toBeInTheDocument();
       expect(within(status).getByText('41 days')).toBeInTheDocument();
       expect(within(status).getByText('7 Jan 2027')).toBeInTheDocument();
+      expect(within(status).getByText('In 49 days')).toBeInTheDocument();
       expect(within(status).getByText('9 Oct 2026')).toBeInTheDocument();
       expect(within(status).getByText('Verified')).toBeInTheDocument();
     }
   );
+
+  const STATES = [
+    ['expiring', '2026-11-27T12:00:00Z', '27 Nov 2026', 'In 8 days'],
+    ['expired', '2026-11-10T12:00:00Z', '10 Nov 2026', 'Expired'],
+  ] as const;
+
+  it.each(
+    ROLES.flatMap(([role]) => STATES.map((state) => [role, ...state] as const))
+  )(
+    'shows the %s an %s password with its date',
+    async (role, _state, expiresAt, date, label) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-19T12:00:00Z'));
+      renderAccountAt(SECURITY, role, {
+        last_changed_password_date: '2026-08-01T12:00:00Z',
+        password_expires_at: expiresAt,
+      });
+
+      const status = await screen.findByRole('region', {
+        name: 'Password status',
+      });
+      expect(within(status).getByText(date)).toBeInTheDocument();
+      expect(within(status).getByText(label)).toBeInTheDocument();
+    }
+  );
+
+  it.each(ROLES)(
+    'takes the %s expiry date and password lifetime from the API',
+    async (role) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-19T12:00:00Z'));
+      // A deployment with a 30-day lifetime.
+      renderAccountAt(SECURITY, role, {
+        last_changed_password_date: '2026-11-09T12:00:00',
+        password_expires_at: '2026-12-09T12:00:00Z',
+      });
+
+      const status = await screen.findByRole('region', {
+        name: 'Password status',
+      });
+      expect(
+        within(status).getByText('Passwords expire every 30 days.')
+      ).toBeInTheDocument();
+      expect(within(status).getByText('9 Dec 2026')).toBeInTheDocument();
+      expect(within(status).getByText('In 20 days')).toBeInTheDocument();
+    }
+  );
+
+  it('shows no expiry and no lifetime when the password does not expire', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-19T12:00:00Z'));
+    renderAccountAt(SECURITY, 'user', {
+      last_changed_password_date: '2026-10-09T12:00:00Z',
+      password_expires_at: null,
+    });
+
+    const status = await screen.findByRole('region', {
+      name: 'Password status',
+    });
+    expect(within(status).getByText('9 Oct 2026')).toBeInTheDocument();
+    expect(within(status).getByText('Not recorded')).toBeInTheDocument();
+    expect(
+      within(status).queryByText(/Passwords expire every/)
+    ).not.toBeInTheDocument();
+  });
 
   it('shows Pending for an unverified email and no dates when none is recorded', async () => {
     renderAccountAt(SECURITY, 'user', {

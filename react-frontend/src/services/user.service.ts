@@ -34,7 +34,7 @@ class UserService {
     page: number = 1,
     limit: number = 10,
     search?: string,
-    status?: 'locked' | 'pending' | 'disabled'
+    status?: 'locked' | 'pending' | 'disabled' | 'expiring'
   ): Promise<PaginatedItems<User>> {
     const params = new URLSearchParams();
     params.append('page', page.toString());

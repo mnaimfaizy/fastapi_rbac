@@ -3,12 +3,13 @@ import {
   Route,
   Routes,
   Navigate,
+  useLocation,
+  type Location,
 } from 'react-router-dom';
 import { Provider, useSelector } from 'react-redux';
 import { store, RootState } from './store';
-import { useEffect, useState } from 'react';
-import { hasAuthSessionHint } from './lib/tokenStorage';
-import { refreshAccessToken, getCurrentUser } from './store/slices/authSlice';
+import { useEffect, useState, type ReactNode } from 'react';
+import { restoreSession } from './store/slices/authSlice';
 import { useAppDispatch } from './store/hooks';
 import { AppWrapper } from './components/common/AppWrapper';
 import { LoadingScreen } from './components/common/LoadingScreen';
@@ -54,30 +55,42 @@ import ProtectedRoute from './components/auth/ProtectedRoute';
 // Example PublicOnlyRoute component (redirects if authenticated)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const PublicOnlyRoute = ({ children }: { children: any }) => {
-  const { isAuthenticated } = useSelector((state: RootState) => state.auth);
-  return !isAuthenticated ? children : <Navigate to="/dashboard" replace />; // Redirect to dashboard if logged in
+  const { isAuthenticated, user } = useSelector(
+    (state: RootState) => state.auth
+  );
+  const location = useLocation();
+
+  // The route guard counts a session without a user as signed out. Redirecting
+  // one from here would bounce it between the two.
+  if (!isAuthenticated || !user) {
+    return children;
+  }
+
+  // Back to the page the guard turned this visitor away from, search and hash
+  // included; otherwise the dashboard.
+  const from = (location.state as { from?: Location } | null)?.from;
+  return <Navigate to={from ?? '/dashboard'} replace />;
 };
 
-// Component to initialize auth state if refresh token exists
+// Starts the session restore on boot. Nothing else starts one.
 const InitAuth = () => {
   const dispatch = useAppDispatch();
 
   useEffect(() => {
     // Session restore: HttpOnly refresh cookie + non-secret session hint
-    if (hasAuthSessionHint()) {
-      dispatch(refreshAccessToken())
-        .unwrap()
-        .then(() => {
-          dispatch(getCurrentUser());
-        })
-        .catch((error) => {
-          console.error('Failed to refresh token on application start:', error);
-          // The refreshAccessToken action already handles logout if it fails
-        });
-    }
+    dispatch(restoreSession());
   }, [dispatch]);
 
   return null;
+};
+
+// Holds the routes back until the restore has settled, so no guard decides on a
+// half-restored session and the sign-in page never flashes.
+const SessionGate = ({ children }: { children: ReactNode }) => {
+  const restoring = useSelector(
+    (state: RootState) => state.auth.restoreStatus === 'restoring'
+  );
+  return restoring ? <LoadingScreen /> : children;
 };
 
 /**
@@ -366,7 +379,9 @@ function App() {
         <Router>
           <AppWrapper>
             <InitAuth />
-            <Routes>{appRoutes}</Routes>
+            <SessionGate>
+              <Routes>{appRoutes}</Routes>
+            </SessionGate>
           </AppWrapper>
         </Router>
       )}

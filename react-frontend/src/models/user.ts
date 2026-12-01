@@ -15,7 +15,8 @@ export interface User {
   updated_at: string;
   last_changed_password_date: string | null;
   /**
-   * Present once the API reports password expiry (#425). Display only.
+   * UTC instant the password expires; null when the change date is not
+   * recorded or expiry is off. Display only.
    */
   password_expires_at?: string | null;
   /**

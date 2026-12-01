@@ -5,7 +5,7 @@ import userService, {
   UserUpdatePayload,
 } from '../../services/user.service';
 
-export type UserStatusFilter = 'locked' | 'pending' | 'disabled';
+export type UserStatusFilter = 'locked' | 'pending' | 'disabled' | 'expiring';
 
 // Define the initial state interface
 interface UserState {

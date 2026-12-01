@@ -79,7 +79,7 @@ fail() {
 is_secret_path() {
   local base="${1##*/}"
   case "$base" in
-    .env.example | .env.sample | .env.template) return 1 ;;
+    .env.example | .env.sample | .env.template | .env.production.example) return 1 ;;
     .env | .env.*) return 0 ;;
     credentials.json) return 0 ;;
     *.pem | *.p12 | *.pfx | *.keystore | *.key) return 0 ;;

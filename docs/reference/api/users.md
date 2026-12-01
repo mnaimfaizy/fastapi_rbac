@@ -44,6 +44,8 @@ Authorization: Bearer <access_token>
         "is_active": true,
         "is_superuser": false,
         "verified": true,
+        "needs_to_change_password": false,
+        "password_expires_at": "2023-04-01T00:00:00Z",
         "roles": [
           { "id": "uuid", "name": "admin", "description": "Administrator role" }
         ],
@@ -64,6 +66,14 @@ These items have no `last_login_at`. Only [`GET /api/v1/users/list`](#get-apiv1u
 
 **Permissions:** `user.read` (admin/manager)
 
+#### Password expiry
+
+Every user object in a response carries `password_expires_at`.
+
+- It is the last password change plus `REQUIRE_PASSWORD_CHANGE_DAYS` (default 90), as a timezone-aware UTC time. It is computed on each read, so a changed setting applies to every user at once.
+- It is `null` when no password change date is recorded, or when the setting is `0` or less, which turns expiry off.
+- Once it has passed, `needs_to_change_password` is `true` and the user is restricted until they change the password. See [ADR 0016](../../adr/0016-password-expiry-restricts-like-a-temporary-password.md).
+
 ---
 
 ### GET /api/v1/users/list
@@ -78,10 +88,11 @@ Authorization: Bearer <access_token>
 
 **Query Parameters:**
 
-- `status` (optional): `locked`, `pending` or `disabled`. Any other value returns 422.
+- `status` (optional): `locked`, `pending`, `disabled` or `expiring`. Any other value returns 422.
   - `locked`: `is_locked` is true, `locked_until` is set and `locked_until` is still in the future. This is the dashboard's Locked accounts rule.
   - `pending`: the user is not verified.
   - `disabled`: the user is not active.
+  - `expiring`: the password expires within 14 days or has already expired. A user with no recorded password change is left out, and nobody matches when [expiry](#password-expiry) is off. This is the dashboard's `passwords_expiring_soon` rule.
 
 **Response:**
 Same shape as [`GET /api/v1/users`](#get-apiv1users), and each item also has [`last_login_at`](#last-sign-in-time):
@@ -148,6 +159,8 @@ Authorization: Bearer <access_token>
     "is_active": true,
     "is_superuser": false,
     "verified": true,
+    "needs_to_change_password": false,
+    "password_expires_at": "2023-04-01T00:00:00Z",
     "roles": [ ... ],
     "permissions": [ ... ],
     "created_at": "2023-01-01T00:00:00Z",
@@ -182,6 +195,8 @@ Authorization: Bearer <access_token>
     "is_active": true,
     "is_superuser": false,
     "verified": true,
+    "needs_to_change_password": false,
+    "password_expires_at": "2023-04-01T00:00:00Z",
     "roles": [ ... ],
     "permissions": [ ... ],
     "created_at": "2023-01-01T00:00:00Z",

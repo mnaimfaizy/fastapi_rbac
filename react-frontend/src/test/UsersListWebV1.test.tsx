@@ -286,6 +286,104 @@ describe('UsersList (Web v1)', () => {
     });
   });
 
+  describe('password expiry', () => {
+    const inDays = (days: number) =>
+      new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    const day = (iso: string) =>
+      new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(
+        new Date(iso)
+      );
+    const soon = inDays(5);
+    const past = inDays(-5);
+    const person = (id: string, name: string, expiresAt: string | null) =>
+      makeUser({
+        id,
+        first_name: name,
+        last_name: 'Person',
+        email: `${name.toLowerCase()}@example.com`,
+        roles: [],
+        password_expires_at: expiresAt,
+      });
+    const ageing = [
+      person('u-soon', 'Sana', soon),
+      person('u-past', 'Pavel', past),
+      person('u-fresh', 'Freya', inDays(60)),
+      person('u-never', 'Nils', null),
+    ];
+
+    const expiringBadge = (name: string) =>
+      within(rowFor(name)).queryByText('Expiring');
+
+    it('badges a password expiring within 14 days or already expired, and says which', async () => {
+      await renderList(ADMIN, ageing);
+
+      expect(expiringBadge('Sana Person')).toHaveAttribute(
+        'title',
+        `Password expires ${day(soon)}`
+      );
+      expect(expiringBadge('Pavel Person')).toHaveAttribute(
+        'title',
+        `Password expired ${day(past)}`
+      );
+      expect(expiringBadge('Freya Person')).not.toBeInTheDocument();
+      expect(expiringBadge('Nils Person')).not.toBeInTheDocument();
+    });
+
+    it('offers Expiring in the status filter and asks the API for it', async () => {
+      mockUserService.getUsers.mockImplementation(async (_p, _l, _s, status) =>
+        pageOf(status === 'expiring' ? ageing.slice(0, 2) : ageing)
+      );
+      renderWithProviders(<UsersList />, { preloadedState: viewer(ADMIN) });
+      await screen.findByText('freya@example.com');
+
+      await user.click(
+        screen.getByRole('button', { name: 'Filter by status' })
+      );
+      await user.click(screen.getByRole('menuitemradio', { name: 'Expiring' }));
+
+      await waitFor(() =>
+        expect(screen.queryByText('freya@example.com')).not.toBeInTheDocument()
+      );
+      expect(await screen.findByText('sana@example.com')).toBeInTheDocument();
+      expect(screen.getByText('pavel@example.com')).toBeInTheDocument();
+      expect(window.location.search).toBe('?status=Expiring');
+      expect(mockUserService.getUsers).toHaveBeenLastCalledWith(
+        1,
+        100,
+        undefined,
+        'expiring'
+      );
+    });
+
+    it('starts filtered from the URL and keeps every row the server returned', async () => {
+      window.history.pushState({}, '', '/dashboard/users?status=Expiring');
+      // The server counts the window; the browser's clock does not drop a row.
+      mockUserService.getUsers.mockResolvedValue(
+        pageOf([ageing[0], person('u-edge', 'Edda', inDays(15))])
+      );
+      renderWithProviders(<UsersList />, { preloadedState: viewer(ADMIN) });
+
+      expect(await screen.findByText('edda@example.com')).toBeInTheDocument();
+      expect(screen.getByText('sana@example.com')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Filter by status' })
+      ).toHaveTextContent('Status:Expiring');
+      expect(mockUserService.getUsers).toHaveBeenLastCalledWith(
+        1,
+        100,
+        undefined,
+        'expiring'
+      );
+    });
+
+    it('shows a manager the same badge', async () => {
+      await renderList(MANAGER, ageing);
+
+      expect(expiringBadge('Sana Person')).toBeInTheDocument();
+      expect(expiringBadge('Freya Person')).not.toBeInTheDocument();
+    });
+  });
+
   describe('search and filters', () => {
     const names = () =>
       within(table())

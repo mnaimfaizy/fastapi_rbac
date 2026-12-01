@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Smartphone } from 'lucide-react';
+import { ArrowRight, Clock, Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SignOutEverywhereDialog } from '@/components/layout/UserMenu';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -168,12 +168,15 @@ export default function UserHome() {
               {expiry.date}
               <span
                 className={cn(
-                  'inline-flex h-[22px] items-center rounded-md px-2 text-xs font-medium',
+                  'inline-flex h-[22px] items-center gap-[5px] rounded-md px-2 text-xs font-medium',
                   expiry.warn
                     ? 'bg-status-warning text-status-warning-foreground'
                     : 'text-foreground-secondary'
                 )}
               >
+                {expiry.warn ? (
+                  <Clock aria-hidden="true" className="size-3 shrink-0" />
+                ) : null}
                 {expiry.label}
               </span>
             </dd>

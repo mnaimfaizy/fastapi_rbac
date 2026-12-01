@@ -5,26 +5,14 @@ import { ChangePasswordForm } from '@/components/auth/ChangePasswordForm';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { SignOutEverywhereDialog } from '@/components/layout/UserMenu';
 import { Button } from '@/components/ui/button';
+import { expiryStatus, formatUtcDate } from '@/features/user-home/summary';
+import { cn } from '@/lib/utils';
 import type { User } from '@/models/user';
 import { useAppSelector } from '@/store/hooks';
 import { parseApiTimestamp } from './parseApiTimestamp';
 import { SettingsSection } from './SettingsSection';
 
-/**
- * How long a password lasts, copied from the API's default
- * `REQUIRE_PASSWORD_CHANGE_DAYS` and the copy #416 fixes ("Passwords expire
- * every 90 days."). It is wrong for a deployment that changes the setting.
- * The user read model has no expiry date yet: #425 exposes it and shows it
- * across Web v1, and should replace this constant and the computed date.
- */
-const PASSWORD_LIFETIME_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-const dateFormat = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-});
 
 /**
  * The Security tab: change the password, see how old it is and when it
@@ -74,20 +62,30 @@ export function SecurityTab() {
 }
 
 function PasswordStatus({ user }: { user: User }) {
-  // The API sends this as naive UTC; read it as UTC, not local time.
-  const valid = parseApiTimestamp(user.last_changed_password_date);
-  const ageDays = valid
-    ? Math.max(0, Math.floor((Date.now() - valid.getTime()) / DAY_MS))
+  // The API sends the change date as naive UTC; read it as UTC, not local time.
+  const changed = parseApiTimestamp(user.last_changed_password_date);
+  const expires = parseApiTimestamp(user.password_expires_at);
+  const now = new Date();
+  const ageDays = changed
+    ? Math.max(0, Math.floor((now.getTime() - changed.getTime()) / DAY_MS))
     : null;
-  const expires = valid
-    ? new Date(valid.getTime() + PASSWORD_LIFETIME_DAYS * DAY_MS)
-    : null;
+  const expiry = expiryStatus(expires?.toISOString(), now);
+  // The two dates are the deployment's password lifetime apart, so the
+  // sentence follows `REQUIRE_PASSWORD_CHANGE_DAYS`.
+  const lifetimeDays =
+    changed && expires
+      ? Math.round((expires.getTime() - changed.getTime()) / DAY_MS)
+      : null;
   const notRecorded = 'Not recorded';
 
   return (
     <SettingsSection
       title="Password status"
-      description={`Passwords expire every ${PASSWORD_LIFETIME_DAYS} days.`}
+      description={
+        lifetimeDays === null
+          ? undefined
+          : `Passwords expire every ${lifetimeDays} ${lifetimeDays === 1 ? 'day' : 'days'}.`
+      }
       className="gap-4"
     >
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
@@ -97,13 +95,29 @@ function PasswordStatus({ user }: { user: User }) {
             : `${ageDays} ${ageDays === 1 ? 'day' : 'days'}`}
         </StatusItem>
         <StatusItem label="Expires">
-          {expires ? dateFormat.format(expires) : notRecorded}
+          {expiry ? (
+            <>
+              {expiry.date}
+              <span
+                className={cn(
+                  'inline-flex h-[22px] items-center rounded-md px-2 text-xs font-medium',
+                  expiry.warn
+                    ? 'bg-status-warning text-status-warning-foreground'
+                    : 'text-foreground-secondary'
+                )}
+              >
+                {expiry.label}
+              </span>
+            </>
+          ) : (
+            notRecorded
+          )}
         </StatusItem>
         <StatusItem label="Email">
           <StatusBadge status={user.verified ? 'verified' : 'pending'} />
         </StatusItem>
         <StatusItem label="Last changed">
-          {valid ? dateFormat.format(valid) : notRecorded}
+          {changed ? formatUtcDate(changed.toISOString()) : notRecorded}
         </StatusItem>
       </dl>
     </SettingsSection>

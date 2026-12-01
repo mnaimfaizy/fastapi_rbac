@@ -24,7 +24,7 @@ Adapted from the Agent-kit [commit-pipeline Pattern guide](https://github.com/mn
 
 ## The runner's checks
 
-In order: message file present and non-empty, index not empty, no secret-looking staged path (by file name: `.env` and `.env.*` except the `.example`, `.sample` and `.template` forms, key and certificate files, `credentials.json`), the `pre-commit` hook is installed, then `git commit` with every hook.
+In order: message file present and non-empty, index not empty, no secret-looking staged path (by file name: `.env` and `.env.*` except the exact names `.env.example`, `.env.sample`, `.env.template` and `.env.production.example`, key and certificate files, `credentials.json`), the `pre-commit` hook is installed, then `git commit` with every hook.
 
 ## Failure trailer
 
